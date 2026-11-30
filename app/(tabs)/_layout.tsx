@@ -41,7 +41,7 @@ export default function TabLayout() {
         tabBarLabelPosition: "below-icon",
 
         tabBarStyle: {
-          height: 54 + bottomPadding,
+          height: (workspace ? 52 : 54) + bottomPadding,
 
           paddingTop: 6,
 
@@ -55,12 +55,12 @@ export default function TabLayout() {
           borderTopColor:
             "#eceaf7",
 
-          elevation: 8,
+          elevation: workspace ? 0 : 8,
 
           shadowColor:
             "#171329",
 
-          shadowOpacity: 0.08,
+          shadowOpacity: workspace ? 0 : 0.08,
 
           shadowRadius: 10,
 

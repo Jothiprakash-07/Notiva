@@ -104,7 +104,8 @@ export function reconcileSharedAlarms(account: string, org: string, entries: Sha
           preAlertMinutes: item.alertBefore?.minutes ?? 0, preAlertIds: [], vibration: settings.vibration, alarmSound: settings.alarmSound,
           sharedRecurrence: { version: 1, active: true, baseItemId, organizationId: org, sharedItemId: id, timeZone: entry.item.recurrence!.timeZone,
             anchorAt: Date.parse(entry.item.schedule.startAt), effectiveFrom: Date.parse(entry.item.recurrence!.effectiveFrom ?? entry.item.schedule.startAt),
-            scheduleRevision: entry.item.scheduleRevision, weeklyDays: entry.item.recurrence!.weeklyDays,
+            scheduleRevision: entry.item.scheduleRevision,
+            ...(entry.item.recurrence!.repeat === "weekly" ? { weeklyDays: entry.item.recurrence!.weeklyDays } : {}),
             notBefore: Date.parse(entry.alarm!.startAt!) },
         }))];
       } else row.ids = Platform.OS === "web" ? [] : await scheduleItemNotifications(item, false, account);

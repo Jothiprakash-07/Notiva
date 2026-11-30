@@ -13,6 +13,9 @@ expo-env.d.ts
 .kotlin/
 *.orig.*
 *.jks
+*.keystore
+credentials.json
+/android/keystore/
 *.p8
 *.p12
 *.key
@@ -30,8 +33,10 @@ yarn-error.*
 .DS_Store
 *.pem
 
-# local env files
-.env*.local
+# Local environment credentials
+.env
+.env.*
+!.env.example
 
 # typescript
 *.tsbuildinfo
@@ -45,9 +50,3 @@ app-example
 # Local Android validation toolchain
 .build-tools/
 hs_err_pid*.log
-
-
-backend/.env
-.env
-.env.*  
-!.env.example

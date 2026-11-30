@@ -3,8 +3,7 @@ import { Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { useAuth } from "../../../contexts/AuthContext";
 import { useOrganization } from "../../../contexts/OrganizationContext";
-import { Action, Field, ui } from "../../../components/profile/ProfileUI";
-import { Choice, SharedMessage, SharedPage, sharedStyles } from "../../../components/shared/SharedUI";
+import { Choice, SharedMessage, SharedPage, sharedStyles, TeamAction as Action, TeamField as Field, teamUI as ui } from "../../../components/shared/SharedUI";
 import { SharedTargetPicker } from "../../../components/shared/SharedTargetPicker";
 import { SharedDateTime } from "../../../components/shared/SharedDateTime";
 import { allowedTargetModes, canCreateSharedItem, canEditSharedItem } from "../../../utils/sharedPermissions";
@@ -96,9 +95,11 @@ function SharedForm({ account, org, id }: { account: string; org: OrganizationEn
     {error && <SharedMessage message={error} retry={() => { setTick(value => value + 1); void workspace.refresh(); }} />}
     {id && (!verified || !workspace.fresh) && <SharedMessage message="You're offline. Connect to update recipients." />}
     {pending && <SharedMessage message="A creation request is waiting for confirmation. Retry the same item to avoid duplicates." />}
-    <View style={ui.card}><Text style={ui.heading}>Shared item</Text>
+    <View style={ui.card}><Text style={ui.heading}>Details</Text>
       {!id && <View style={sharedStyles.row}>{(["reminder", "task", "event"] as const).map(value => <Choice key={value} label={value[0].toUpperCase() + value.slice(1)} selected={type === value} disabled={frozen} onPress={() => setType(value)} />)}</View>}
       <Field label="Title" value={title} onChangeText={setTitle} editable={!frozen} maxLength={200} /><Field label="Description" value={description} onChangeText={setDescription} editable={!frozen} multiline maxLength={10000} />
+    </View>
+    <View style={ui.card}><Text style={ui.heading}>Schedule</Text>
       <SharedDateTime label="Start" value={start} onChange={setStart} disabled={frozen} />{type === "event" && <SharedDateTime label="End" value={end} onChange={setEnd} disabled={frozen} />}
       <Text style={ui.label}>Repeat</Text><View style={sharedStyles.row}>{sharedRepeats.map(value => <Choice key={value} label={repeatLabel(value)} selected={repeat === value} disabled={frozen} onPress={() => setRepeat(value)} />)}</View>
       {repeat !== "none" && <Text style={ui.subtitle}>Series timezone: {timeZone}. Only the current occurrence is actionable.</Text>}

@@ -60,7 +60,8 @@ function harness(os = 'android', Clock = Date, options = {}) {
     const module = { exports: {} }; cache.set(file, module);
     const code = ts.transpileModule(fs.readFileSync(file, 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2020 } }).outputText;
     vm.runInNewContext(code, { module, exports: module.exports, __DEV__: true, Date: Clock, Error,
-      setTimeout, clearTimeout, setInterval, clearInterval, AbortController, fetch: options.fetch, process: { env: {} },
+      setTimeout, clearTimeout, setInterval, clearInterval, AbortController, fetch: options.fetch,
+      process: { env: { EXPO_PUBLIC_API_URL: "https://notiva.test" } },
       localStorage: options.localStorage,
       console: { log: (...args) => diagnostics.push(args), warn: (...args) => diagnostics.push(args) },
       require: name => mocks[name] || load(path.relative(root, path.resolve(path.dirname(file), name.endsWith('.cjs') ? name : name + '.ts'))),

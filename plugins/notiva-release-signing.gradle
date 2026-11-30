@@ -1,0 +1,58 @@
+def uploadSetting = { name ->
+    providers.environmentVariable(name).orElse(providers.gradleProperty(name)).orNull
+}
+
+android {
+    signingConfigs {
+        release {
+            def path = uploadSetting("NOTIVA_UPLOAD_STORE_FILE")
+            if (path) storeFile rootProject.file(path)
+            storePassword uploadSetting("NOTIVA_UPLOAD_STORE_PASSWORD")
+            keyAlias uploadSetting("NOTIVA_UPLOAD_KEY_ALIAS")
+            keyPassword uploadSetting("NOTIVA_UPLOAD_KEY_PASSWORD")
+        }
+    }
+    buildTypes {
+        release {
+            debuggable false
+            signingConfig signingConfigs.release
+        }
+    }
+}
+
+def validateReleaseSigning = {
+    def signing = android.buildTypes.release.signingConfig
+    def values = [
+        NOTIVA_UPLOAD_STORE_FILE: signing?.storeFile,
+        NOTIVA_UPLOAD_STORE_PASSWORD: signing?.storePassword,
+        NOTIVA_UPLOAD_KEY_ALIAS: signing?.keyAlias,
+        NOTIVA_UPLOAD_KEY_PASSWORD: signing?.keyPassword,
+    ]
+    def missing = values.findAll { name, value -> !value?.toString()?.trim() }.keySet()
+    if (missing) {
+        throw new GradleException("Notiva release signing is missing: ${missing.join(', ')}. Configure upload credentials before building.")
+    }
+    if (signing.name == "debug" || signing.storeFile.name.equalsIgnoreCase("debug.keystore") ||
+            signing.keyAlias.equalsIgnoreCase("androiddebugkey")) {
+        throw new GradleException("Notiva release signing requires an upload key. Android debug credentials are prohibited.")
+    }
+    if (!signing.storeFile.isFile()) {
+        throw new GradleException("Notiva release signing keystore file is missing. Check NOTIVA_UPLOAD_STORE_FILE or the EAS credentials.")
+    }
+}
+
+def releaseTasks = ["preReleaseBuild", "assembleRelease", "bundleRelease",
+    "validateSigningRelease", "packageRelease", "packageReleaseBundle", "signReleaseBundle"]
+def releaseTaskPaths = releaseTasks.collect { "${project.path}:${it}".toString() }
+
+// Check explicit local requests before release dependency resolution.
+// EAS configures signing as tasks are added, so validate it on the task graph.
+gradle.projectsEvaluated {
+    if (!file("eas-build.gradle").isFile() &&
+            gradle.startParameter.taskNames.any { it in releaseTasks || it in releaseTaskPaths }) {
+        validateReleaseSigning()
+    }
+}
+gradle.taskGraph.whenReady { graph ->
+    if (releaseTaskPaths.any { graph.hasTask(it) }) validateReleaseSigning()
+}

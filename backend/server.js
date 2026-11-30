@@ -15,6 +15,10 @@ import { prepareSessionIndexes } from "./services/sessions.js";
 
 dotenv.config();
 
+if (process.env.NODE_ENV === "production" && !process.env.JWT_SECRET?.trim()) {
+  throw new Error("JWT_SECRET is required in production.");
+}
+
 const app = express();
 
 // Allow frontend requests
@@ -55,5 +59,5 @@ mongoose
     });
   })
   .catch((error) => {
-    console.error("MongoDB connection error:", error.message);
+    console.error("Backend startup failed during database initialization:", error.name);
   });

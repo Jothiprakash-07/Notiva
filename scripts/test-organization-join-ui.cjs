@@ -77,24 +77,25 @@ const orgApi={
  join:async(_account,code)=>{assert.equal(code,'ORG-123456789ABC');joined++;return {request};},
  detail:async()=>makeOrg('one',role,permissions),
  requests:async()=>[request],
+ teams:async()=>[],
  members:async()=>[{userId:'B',profile:{fullName:'Second User',notivaId:'second_user'},role:'member',joinedAt:'2026-10-30T12:05:00Z'}],
  decide:async(_account,_org,_request,action)=>{assert.equal(action,'approve');decided++;request={...request,status:'approved',actedAt:'2026-10-30T12:05:00Z',actedBy:{_id:'A',fullName:'Owner User'}};},
 };
 async function run(){
  const root=createRoot(document.getElementById('root'));
  const render=async(Component)=>React.act(async()=>{root.render(React.createElement(Component));await new Promise(resolve=>setImmediate(resolve));});
- const click=async label=>React.act(async()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent===label);assert.ok(b,label);b.click();await new Promise(resolve=>setImmediate(resolve));});
+ const click=async label=>React.act(async()=>{const b=[...document.querySelectorAll('button')].find(x=>x.textContent===label||x.getAttribute('aria-label')===label);assert.ok(b,label);b.click();await new Promise(resolve=>setImmediate(resolve));});
  const Join=load('app/screens/profile/JoinOrganizationScreen.tsx').default;
  await render(Join);await click('Join');assert.equal(joined,0);assert.ok(document.body.textContent.includes('Enter a valid organization join code.'));
  await React.act(async()=>inputs.get('Join Code')(' org-123456789abc '));await click('Join');assert.equal(joined,1);assert.ok(document.body.textContent.includes('Pending'));assert.ok(!document.body.textContent.includes('Connected to'));
  await React.act(async()=>inputs.get('Join Code')('ORG-123456789ABC'));await click('Join');assert.equal(document.body.textContent.split('Requested:').length-1,1);
  const Details=load('app/screens/shared/organization.tsx').default;
- await render(Details);await click('Join Requests');assert.ok(document.body.textContent.includes('Second User'));assert.ok(document.body.textContent.includes('second_user'));assert.ok(document.body.textContent.includes('Pending'));assert.ok(document.body.textContent.includes('Requested'));
+ await render(Details);assert.ok(document.body.textContent.includes('1 pending'));await click('Join Requests');assert.ok(document.body.textContent.includes('Second User'));assert.ok(document.body.textContent.includes('second_user'));assert.ok(document.body.textContent.includes('Pending'));assert.ok(document.body.textContent.includes('Requested'));
  await click('Approve');assert.equal(decided,1);assert.ok(document.body.textContent.includes('Approved'));assert.ok(document.body.textContent.includes('Owner User'));assert.ok(document.body.textContent.includes('Acted at'));
  assert.ok(![...document.querySelectorAll('button')].some(x=>x.textContent==='Approve'));
  await click('Members');assert.ok(document.body.textContent.includes('Member'));assert.ok(document.body.textContent.includes('Joined'));assert.ok(document.body.textContent.includes('Second User'));
  role='member';await React.act(async()=>{root.unmount();});const root2=createRoot(document.getElementById('root'));
- await React.act(async()=>{root2.render(React.createElement(Details));await new Promise(resolve=>setImmediate(resolve));});assert.ok(![...document.querySelectorAll('button')].some(x=>x.textContent==='Join Requests'));await React.act(async()=>root2.unmount());
+ await React.act(async()=>{root2.render(React.createElement(Details));await new Promise(resolve=>setImmediate(resolve));});assert.ok(![...document.querySelectorAll('button')].some(x=>x.textContent==='Join Requests'||x.getAttribute('aria-label')==='Join Requests'));await React.act(async()=>root2.unmount());
  console.log('PASS join validation and pending dedup display; Owner approval/history; member directory; member cannot manage requests');
 }
 run().catch(error=>{console.error(error);process.exitCode=1;});

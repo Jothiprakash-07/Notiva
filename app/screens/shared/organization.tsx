@@ -1,9 +1,9 @@
 import { useCallback, useRef, useState } from "react";
-import { ActivityIndicator, BackHandler, Text, View } from "react-native";
+import { BackHandler, Text, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { useAuth } from "../../../contexts/AuthContext";
-import { OrganizationSwitcher } from "../../../components/shared/SharedUI";
-import { Action, Info, ProfilePage, ui } from "../../../components/profile/ProfileUI";
+import { OrganizationSwitcher, TeamAction as Action, TeamDirectoryPage, teamUI as ui, TeamRow, TeamAvatar, TeamStatus, TeamMeta, SharedMessage, sharedStyles } from "../../../components/shared/SharedUI";
+import { Info } from "../../../components/profile/ProfileUI";
 import { organizationApi } from "../../../services/sharedApi";
 import type { OrganizationEntry, OrganizationJoinRequest, OrganizationPerson } from "../../../types/shared";
 
@@ -13,6 +13,7 @@ export default function OrganizationDetailsScreen({ organizationId, workspaceRoo
   const org = organizationId ?? (typeof params.organizationId === "string" ? params.organizationId : "");
   const [entry, setEntry] = useState<OrganizationEntry>(), [view, setView] = useState<"details" | "requests" | "members">("details");
   const [requests, setRequests] = useState<OrganizationJoinRequest[]>([]), [members, setMembers] = useState<OrganizationPerson[]>([]);
+  const [counts, setCounts] = useState<{ members?: number; teams?: number; pending?: number }>({});
   const [error, setError] = useState(""), [loading, setLoading] = useState(true), [busy, setBusy] = useState(false), [revision, setRevision] = useState(0);
   const sequence = useRef(0), lock = useRef(false);
   useFocusEffect(useCallback(() => {
@@ -26,7 +27,7 @@ export default function OrganizationDetailsScreen({ organizationId, workspaceRoo
     // A decision or manual refresh advances this revision to reload server state.
     void revision;
     const stamp = ++sequence.current;
-    setEntry(undefined); setRequests([]); setMembers([]); setError(""); setLoading(true); setBusy(false);
+    setEntry(undefined); setRequests([]); setMembers([]); setCounts({}); setError(""); setLoading(true); setBusy(false);
     if (!account || !org) { setLoading(false); return; }
     void (async () => {
       try {
@@ -39,6 +40,18 @@ export default function OrganizationDetailsScreen({ organizationId, workspaceRoo
         } else if (view === "members") {
           const rows = await organizationApi.members(account, org);
           if (stamp === sequence.current) setMembers(rows);
+        } else {
+          const mayReview = value.membership.role === "owner" || (value.membership.role === "admin" && value.membership.permissions.includes("approve_join_requests"));
+          const [directory, teams, pending] = await Promise.allSettled([
+            organizationApi.members(account, org),
+            organizationApi.teams(account, org),
+            mayReview ? organizationApi.requests(account, org) : undefined,
+          ]);
+          if (stamp === sequence.current) setCounts({
+            members: directory.status === "fulfilled" ? directory.value.length : undefined,
+            teams: teams.status === "fulfilled" ? teams.value.length : undefined,
+            pending: pending.status === "fulfilled" ? pending.value?.filter(row => row.status === "pending").length : undefined,
+          });
         }
       } catch (failure) { if (stamp === sequence.current) setError(failure instanceof Error ? failure.message : "Could not load organization."); }
       finally { if (stamp === sequence.current) setLoading(false); }
@@ -55,43 +68,54 @@ export default function OrganizationDetailsScreen({ organizationId, workspaceRoo
     finally { lock.current = false; if (stamp === sequence.current) setBusy(false); }
   };
   const canApprove = entry?.membership.role === "owner" || (entry?.membership.role === "admin" && entry.membership.permissions.includes("approve_join_requests"));
-  return <ProfilePage back={!workspaceRoot} title="Organization" subtitle={entry?.organization.name || "Organization details"}>
-    {workspaceRoot && <OrganizationSwitcher />}
-    {!!error && <Text accessibilityRole="alert" style={ui.error}>{error}</Text>}
-    {loading && <ActivityIndicator />}
+  const reload = () => setRevision(value => value + 1);
+  return <TeamDirectoryPage back={!workspaceRoot} title={view === "members" ? "Members & roles" : view === "requests" ? "Join Requests" : "Organization"} subtitle={view === "details" ? undefined : entry?.organization.name}>
+    {workspaceRoot && view === "details" && <OrganizationSwitcher />}
+    {view !== "details" && <Action label="Back to organization" icon="arrow-back" secondary onPress={() => setView("details")} />}
+    {!!error && <SharedMessage message={error} retry={reload} />}
+    {loading && <SharedMessage loading message="Loading organization…" />}
     {entry && <>
-      <View style={ui.card}>
-        <Info label="Organization" value={entry.organization.name} />
-        <Info label="Your Role" value={entry.membership.role[0].toUpperCase() + entry.membership.role.slice(1)} />
+      {view === "details" && <View style={ui.card}>
+        <View style={ui.row}><View style={ui.flex}><Text style={ui.heading}>{entry.organization.name}</Text></View><TeamStatus status={entry.membership.role} /></View>
+        <View style={sharedStyles.row}>
+          {counts.members !== undefined && <Text style={ui.subtitle}>{counts.members} {counts.members === 1 ? "member" : "members"}</Text>}
+          {counts.teams !== undefined && <Text style={ui.subtitle}>{counts.teams} {counts.teams === 1 ? "team" : "teams"}</Text>}
+        </View>
         {!!entry.organization.joinCode && <Info label="Join Code" value={entry.organization.joinCode} />}
+      </View>}
+      <View style={sharedStyles.list}>
+        {canApprove && <TeamRow icon="person-add-outline" title="Join Requests" detail={counts.pending === undefined ? undefined : `${counts.pending} pending`} disabled={busy} onPress={() => setView("requests")} />}
+        <TeamRow icon="people-outline" title="Members" detail="Roles and team assignments" disabled={busy} onPress={() => setView("members")} />
+        <TeamRow icon="layers-outline" title="Teams" onPress={() => router.push({ pathname: "/screens/shared/teams", params: { organizationId: org } })} />
       </View>
-      <Action label="Members" secondary disabled={busy} onPress={() => setView("members")} />
-      <Action label="Teams" secondary onPress={() => router.push({ pathname: "/screens/shared/teams", params: { organizationId: org } })} />
-      {canApprove && <Action label="Join Requests" secondary disabled={busy} onPress={() => setView("requests")} />}
     </>}
     {view === "requests" && canApprove && !loading && <>
-      <Text style={ui.heading}>Join Requests / Approval History</Text>
-      {!requests.length && <Text style={ui.subtitle}>No join requests.</Text>}
+      <Text style={ui.heading}>Approval history</Text>
+      {!requests.length && <SharedMessage title="No join requests" message="New requests will appear here." />}
       {requests.map(request => <View key={request.id} style={ui.card}>
-        <Text style={ui.heading}>{request.requester?.fullName || "Unavailable user"}</Text>
-        <Info label="Notiva ID" value={request.requester?.notivaId} />
-        <Info label="Status" value={request.status[0].toUpperCase() + request.status.slice(1)} />
-        <Info label="Requested" value={new Date(request.requestedAt).toLocaleString()} />
-        {request.actedAt && <><Info label="Acted by" value={request.actedBy?.fullName || "Unavailable user"} /><Info label="Acted at" value={new Date(request.actedAt).toLocaleString()} /></>}
-        {request.status === "pending" && <><Action label="Approve" disabled={busy} onPress={() => void decide(request.id, "approve")} /><Action label="Reject" secondary disabled={busy} onPress={() => void decide(request.id, "reject")} /></>}
+        <View style={ui.row}><TeamAvatar name={request.requester?.fullName} /><View style={ui.flex}>
+          <Text style={ui.rowTitle}>{request.requester?.fullName || "Unavailable user"}</Text>
+          {request.requester?.notivaId && <Text style={ui.subtitle}>{request.requester.notivaId}</Text>}
+        </View><TeamStatus status={request.status} /></View>
+        <TeamMeta label="Requested" value={new Date(request.requestedAt).toLocaleString()} />
+        {request.actedAt && <><TeamMeta label="Acted by" value={request.actedBy?.fullName || "Unavailable user"} /><TeamMeta label="Acted at" value={new Date(request.actedAt).toLocaleString()} /></>}
+        {request.status === "pending" && <View style={sharedStyles.row}><Action label="Approve" disabled={busy} onPress={() => void decide(request.id, "approve")} /><Action label="Reject" destructive disabled={busy} onPress={() => void decide(request.id, "reject")} /></View>}
       </View>)}
     </>}
     {view === "members" && !loading && <>
       <Text style={ui.heading}>Members</Text>
       {members.map(member => <View key={member.userId} style={ui.card}>
-        <Text style={ui.heading}>{member.profile?.fullName || "Unavailable user"}</Text>
-        <Info label="Notiva ID" value={member.profile?.notivaId} />
-        <Info label="Role" value={member.role[0].toUpperCase() + member.role.slice(1)} />
-        <Action label={`View teams: ${member.profile?.fullName || member.userId}`} secondary onPress={() => router.push({ pathname: "/screens/shared/teams", params: { organizationId: org, userId: member.userId } })} />
-        <Info label="Joined" value={member.joinedAt ? new Date(member.joinedAt).toLocaleString() : undefined} />
-        {entry?.membership.role === "owner" && member.role !== "owner" && <Action label={`Manage member: ${member.profile?.fullName || member.userId}`} secondary onPress={() => router.push({ pathname: "/screens/shared/member-role", params: { organizationId: org, userId: member.userId } })} />}
+        <View style={ui.row}><TeamAvatar name={member.profile?.fullName} /><View style={ui.flex}>
+          <Text style={ui.rowTitle}>{member.profile?.fullName || "Unavailable user"}</Text>
+          {member.profile?.notivaId && <Text style={ui.subtitle}>{member.profile.notivaId}</Text>}
+        </View><TeamStatus status={member.role} /></View>
+        {member.joinedAt && <TeamMeta label="Joined" value={new Date(member.joinedAt).toLocaleString()} />}
+        <View style={sharedStyles.row}>
+          <Action label="View teams" accessibilityLabel={`View teams: ${member.profile?.fullName || member.userId}`} secondary onPress={() => router.push({ pathname: "/screens/shared/teams", params: { organizationId: org, userId: member.userId } })} />
+          {entry?.membership.role === "owner" && member.role !== "owner" && <Action label="Manage role" accessibilityLabel={`Manage member: ${member.profile?.fullName || member.userId}`} secondary onPress={() => router.push({ pathname: "/screens/shared/member-role", params: { organizationId: org, userId: member.userId } })} />}
+        </View>
       </View>)}
     </>}
-    <Action label="Refresh" secondary disabled={loading || busy} onPress={() => setRevision(value => value + 1)} />
-  </ProfilePage>;
+    <Action label="Refresh" icon="refresh" secondary disabled={loading || busy} onPress={reload} />
+  </TeamDirectoryPage>;
 }

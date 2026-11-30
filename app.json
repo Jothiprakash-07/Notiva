@@ -113,7 +113,8 @@
       ],
 
       "expo-secure-store",
-      "./plugins/withNativeAlarm"
+      "./plugins/withNativeAlarm",
+      "./plugins/withReleaseSigning"
     ],
 
     "experiments": {

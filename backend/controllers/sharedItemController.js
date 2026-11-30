@@ -18,6 +18,7 @@ function paging(req) {
   return { limit, offset, status };
 }
 const access = req => organizationAccess(validId(req.params.organizationId), req.user._id);
+const publicTarget = ({ targetType, targetId }) => ({ targetType, targetId });
 export const createShared = organizationEndpoint(async (req, res) => res.status(201).json(await createSharedItem(req.params.organizationId, req.user._id, req.body || {})));
 export const sharedMutation = action => organizationEndpoint(async (req, res) => res.json(await mutateSharedItem(req.params.organizationId, req.user._id, req.params.itemId, action, req.body || {})));
 export const recipientAction = action => organizationEndpoint(async (req, res) => res.json(await actOnSharedRecipient(req.params.organizationId, req.user._id, req.params.itemId, action, req.body || {})));
@@ -40,6 +41,15 @@ export const listShared = mode => organizationEndpoint(async (req, res) => {
     items = await SharedItem.find({ organizationId, ...(mode === "created" ? { createdByUserId: req.user._id } : {}), ...(status ? { status } : {}) })
       .sort({ updatedAt: -1, _id: -1 }).skip(offset).limit(limit);
   }
+  const targetsByItem = new Map();
+  if (mode !== "inbox" && items.length) {
+    const targets = await Target.find({ organizationId, organizationItemId: { $in: items.map(item => item._id) }, active: { $ne: false } }).lean();
+    for (const target of targets) {
+      const id = String(target.organizationItemId);
+      if (!targetsByItem.has(id)) targetsByItem.set(id, []);
+      targetsByItem.get(id).push(publicTarget(target));
+    }
+  }
   const entries = [];
   for (let i = 0; i < items.length; i++) {
     const recurring = isRecurringShared(items[i]), view = recurring ? sharedOccurrenceView(items[i], recipients[i]) : {};
@@ -47,7 +57,7 @@ export const listShared = mode => organizationEndpoint(async (req, res) => {
       recipient: publicRecipient(recurring ? view.recipient : recipients[i]),
       effectiveStatus: recurring ? view.effectiveStatus : items[i].status === "active" ? recipients[i].status : items[i].status,
       alarm: await sharedAlarmState(items[i], recipients[i]),
-    } : {}) });
+    } : { targets: targetsByItem.get(String(items[i]._id)) ?? [] }) });
   }
   res.json({ items: entries, limit, offset });
 });
@@ -75,7 +85,7 @@ export const sharedDetail = organizationEndpoint(async (req, res) => {
     recipientCount = counts.filter(row => row._id.accessStatus === "active").reduce((sum, row) => sum + row.count, 0);
   }
   const view = isRecurringShared(item) ? sharedOccurrenceView(item, recipient) : null;
-  res.json({ item: publicSharedItem(item), targets: management ? targets.map(row => ({ targetType: row.targetType, targetId: row.targetId })) : summary,
+  res.json({ item: publicSharedItem(item), targets: management ? targets.map(publicTarget) : summary,
     ...(view ?? {}), recipient: publicRecipient(view ? view.recipient : recipient), ...(recipient && !view ? { effectiveStatus: item.status === "active" ? recipient.status : item.status } : {}),
     alarm: await sharedAlarmState(item, recipient), ...(management ? { recipientSummary, recipientCount } : {}) });
 });

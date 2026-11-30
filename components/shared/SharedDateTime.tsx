@@ -1,8 +1,7 @@
 import { useState } from "react";
 import { Platform, Text, View } from "react-native";
 import DateTimePicker from "@react-native-community/datetimepicker";
-import { Action, Field, ui } from "../profile/ProfileUI";
-import { Choice, sharedStyles } from "./SharedUI";
+import { Choice, sharedStyles, TeamAction as Action, TeamField as Field, teamUI as ui } from "./SharedUI";
 import { formatDate, formatTime } from "../../utils/dateFormat";
 export function SharedDateTime({ label, value, onChange, disabled }: { label: string; value: Date; onChange: (value: Date) => void; disabled?: boolean }) {
   const [picker, setPicker] = useState<"date" | "time">();

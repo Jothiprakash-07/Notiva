@@ -35,6 +35,16 @@ async function run() {
   assert.equal(derive(row('daily', { status: 'cancelled' })).alarm.eligible, false); pass('cancelled cached series cannot schedule');
   now = Date.parse('2030-01-01T06:00:00Z');
   const alarms = h.load('services/sharedAlarms.ts');
+  const legacyWeekdays = row('weekdays', { id: 'legacy-weekdays', recurrence: { repeat: 'weekdays', timeZone: 'Asia/Kolkata', weeklyDays: [] } });
+  const weekly = row('weekly', { id: 'weekly' });
+  await alarms.reconcileSharedAlarms('A', 'one', [legacyWeekdays, weekly]);
+  const payloads = [...h.alarms.values()];
+  assert.equal(payloads.length, 2);
+  assert.equal(Object.hasOwn(payloads.find(alarm => alarm.repeat === 'weekdays').sharedRecurrence, 'weeklyDays'), false);
+  assert.deepEqual(payloads.find(alarm => alarm.repeat === 'weekly').sharedRecurrence.weeklyDays, [2, 4]);
+  pass('Android schedule omits legacy empty weekday lists except for Weekly selections');
+  await alarms.clearSharedAlarms('A');
+  h.cancelled.length = 0;
   await alarms.reconcileSharedAlarms('A', 'one', [entry]); assert.equal(h.alarms.size, 1);
   const first = [...h.alarms.keys()][0], native = [...h.alarms.values()][0];
   assert.ok(native.itemId.includes(encodeURIComponent(key))); assert.equal(native.preAlertMinutes, 5); // stable series handle; occurrence-specific delivery identity

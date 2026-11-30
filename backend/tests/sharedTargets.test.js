@@ -42,6 +42,10 @@ test("target editing: authorized atomic snapshot differences and occurrence elig
     assert.equal(removed.accessStatus, "revoked"); assert.equal(removed.removalReason, "target_change");
     await api(2, "GET", `${url}/${item.id}`, undefined, 403);
     assert.equal((await detail(item)).targets.length, 1); assert.equal(await Target.countDocuments({ organizationItemId: item.id }), 2);
+    const created = await api(0, "GET", `${url}/created-by-me`);
+    assert.deepEqual(created.items.find(row => row.item.id === item.id).targets, [team(sales)]);
+    const inbox = await api(3, "GET", `${url}/inbox`);
+    assert.equal(inbox.items.find(row => row.item.id === item.id).targets, undefined);
   });
   await t.test("re-add reactivates the same record and preserves completion evidence", async () => {
     const item = await make(); await api(3, "POST", `${url}/${item.id}/complete`, { expectedRevision: 1 });
