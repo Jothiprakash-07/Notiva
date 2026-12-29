@@ -75,6 +75,8 @@ function load(file) {
     if (id === '@react-navigation/native') return { useIsFocused: () => focused };
     if (id === 'expo-router') return { router: { push: (route) => calls.push(route), replace: route => { completionRoute = route; } } };
     if (id.endsWith('services/itemStorage')) return storage;
+    // These fixtures use personal alarms. Shared scheduling requires Expo native modules.
+    if (id.endsWith('services/sharedAlarms')) return { parseSharedAlarmId: () => undefined };
     if (id.endsWith('services/nativeAlarm')) return { nativeAlarm: () => alarmBridge, readPendingAlarmDone: async () => nativeDone };
     const base = path.resolve(path.dirname(full), id);
     return load(path.relative(path.resolve(__dirname, '..'), base + (fs.existsSync(base + '.tsx') ? '.tsx' : '.ts')));

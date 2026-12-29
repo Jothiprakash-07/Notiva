@@ -64,10 +64,20 @@ async function run() {
   }
 
   const denied = harness('android', Clock); let prompts = 0;
+  let channels = 0, settingsOpened = 0;
+  denied.notifications.getNotificationChannelAsync = async () => channels ? { importance: 4, sound: 'default' } : null;
+  denied.notifications.setNotificationChannelAsync = async () => { channels++; };
+  denied.linking.openSettings = async () => { settingsOpened++; };
   denied.notifications.getPermissionsAsync = async () => ({ granted: false, canAskAgain: true });
-  denied.notifications.requestPermissionsAsync = async () => { prompts++; return { granted: false }; };
+  denied.notifications.requestPermissionsAsync = async () => {
+    assert.ok(channels > 0, 'Android notification channel created before prompt');
+    prompts++;
+    return { granted: false };
+  };
   for (let i = 0; i < 3; i++) await denied.load('services/notificationService.ts').scheduleItemNotifications(itemAt(5, 8));
   assert.equal(prompts, 1); assert.equal(denied.popups.length, 1);
+  denied.popups[0][2].find(button => button.text === 'Open settings').onPress();
+  assert.equal(settingsOpened, 1);
   assert.equal(denied.expo.size, 0); assert.equal(denied.alarms.size, 0);
   denied.notifications.getPermissionsAsync = async () => ({ granted: true });
   await denied.load('services/notificationService.ts').scheduleItemNotifications(itemAt(5, 8), true);

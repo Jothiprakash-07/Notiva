@@ -68,7 +68,7 @@ function harness(os = 'android', Clock = Date, options = {}) {
     }, { filename: file });
     return module.exports;
   }
-  return { load, expo, alarms, cancelled, popups, notifications, diagnostics, bridge, files,
+  return { load, expo, alarms, cancelled, popups, notifications, diagnostics, bridge, files, linking: mocks['react-native'].Linking,
     foreground: value => { appState.currentState = value; appListeners.forEach(fn => fn(value)); },
     editStoredItems: edit => { const key = 'docs/notiva.items.v1.json'; files.set(key, JSON.stringify(edit(JSON.parse(files.get(key))))); },
     restart: () => cache.clear(), setNextTrigger: value => { nextTrigger = value; }, setExact: value => { exact = value; }, setFail: value => { fail = value; } };
@@ -189,6 +189,10 @@ async function run() {
     assert.ok(await denied.load('services/itemStorage.ts').getItemById(item.id), 'denied permission still allows ordinary saves');
   }
   assert.equal(denied.popups.length, 1, 'exact permission warning is shown once, without unavailable popups');
+  let settingsOpened = 0;
+  denied.bridge.openExactSettings = async () => { settingsOpened++; };
+  denied.popups[0][2].find(button => button.text === 'Open settings').onPress();
+  assert.equal(settingsOpened, 1);
   denied.setExact(true);
   assert.equal((await denied.load('services/notificationService.ts').scheduleItemNotifications(makeItem(), true)).length, 1, 'permission is rechecked after access is granted');
   const failed = harness(); failed.setFail(true);

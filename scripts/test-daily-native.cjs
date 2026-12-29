@@ -13,8 +13,14 @@ function jar(directory) {
     if (entry.isDirectory()) { const found = jar(full); if (found) return found; }
   }
 }
-const local = fs.readFileSync(path.join(root, 'android/local.properties'), 'utf8');
-const sdk = local.match(/^sdk.dir=(.*)$/m)[1].trim().replace(/\\\\/g, '\\').replace(/\\:/g, ':');
+const properties = path.join(root, 'android/local.properties');
+const local = fs.existsSync(properties) ? fs.readFileSync(properties, 'utf8') : '';
+const configured = local.match(/^\s*sdk\.dir\s*=\s*(.+)$/m)?.[1].trim().replace(/\\([\\: ])/g, '$1');
+const sdk = [configured, process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT,
+  process.env.LOCALAPPDATA && path.join(process.env.LOCALAPPDATA, 'Android', 'Sdk'),
+  path.join(os.homedir(), 'Library', 'Android', 'sdk'), path.join(os.homedir(), 'Android', 'Sdk')]
+  .find(dir => dir && fs.existsSync(path.join(dir, 'platforms/android-36/android.jar')));
+if (!sdk) throw new Error('Install Android SDK Platform 36 and set ANDROID_HOME or sdk.dir in android/local.properties.');
 const cache = path.join(gradle, 'caches/modules-2/files-2.1');
 const classpath = [path.join(root, 'android/app/build/tmp/kotlin-classes/debug'),
   jar(path.join(cache, 'org.json/json')), jar(path.join(cache, 'org.jetbrains.kotlin/kotlin-stdlib/2.1.20')),
