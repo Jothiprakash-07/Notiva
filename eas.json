@@ -15,6 +15,9 @@
     },
     "production": {
       "environment": "production",
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://notiva-tcov.onrender.com"
+      },
       "autoIncrement": true
     }
   },

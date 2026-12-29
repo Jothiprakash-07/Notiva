@@ -7,23 +7,63 @@ const ts = require('typescript');
 const source = fs.readFileSync(path.join(__dirname, '../services/notificationHistory.ts'), 'utf8');
 const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 async function check(os) {
-  let raw = null, fail = false;
-  const save = value => { if (fail) throw Error('Disk full'); raw = value; };
+  const account = {};
+  const accountSource = fs.readFileSync(path.join(__dirname, '../services/itemAccount.ts'), 'utf8');
+  vm.runInNewContext(ts.transpileModule(accountSource, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText, { exports: account });
+  const select = (id, token = id) => account.selectItemAccount(id ? { user: { id }, token } : null);
+  const legacy = 'notiva.notification.history.v1' + (os === 'web' ? '' : '.json');
+  const storage = new Map([[legacy, 'unowned legacy data']]);
+  let fail = false;
+  const save = (key, value) => { if (fail) throw Error('Disk full'); storage.set(key, value); };
   const module = { exports: {} };
   vm.runInNewContext(code, {
     module, exports: module.exports, Date, console,
-    localStorage: { getItem: () => raw, setItem: (_, value) => save(value) },
+    localStorage: { getItem: key => storage.get(key), setItem: save },
     require: id => {
+      if (id === './itemAccount') return account;
       if (id === 'react-native') return { Platform: { OS: os } };
       if (id === 'expo-file-system') return { Paths: { document: '/mock' }, File: class {
-        get exists() { return raw !== null; } async text() { return raw; } write(value) { save(value); }
+        constructor(_, key) { this.key = key; }
+        get exists() { return storage.has(this.key); } async text() { return storage.get(this.key); } write(value) { save(this.key, value); }
       } };
       throw Error('Unexpected dependency: ' + id);
     },
   });
   const h = module.exports;
   const now = Date.now() - 1000000;
-  const alert = (index, id = 'recurring-request') => ({ date: (now + index * 1000) / (os === 'ios' ? 1000 : 1), request: { identifier: id, content: { title: 'Original title', body: 'Original body', data: { itemId: 'item-1', itemType: 'reminder' } } } });
+  const alert = (index, id = 'recurring-request', itemId = account.accountAlarmId('item-1')) => ({ date: (now + index * 1000) / (os === 'ios' ? 1000 : 1), request: { identifier: id, content: { title: 'Original title', body: 'Original body', data: { itemId, itemType: 'reminder' } } } });
+  select('A');
+  const tray = alert(0);
+  await h.recordNotification(tray);
+  assert.equal((await h.getNotificationHistory())[0].itemId, 'item-1');
+  const staleRead = h.getNotificationHistory();
+  const staleClear = h.clearNotificationHistory();
+  select(null);
+  await staleClear;
+  assert.equal((await staleRead).length, 0);
+  await h.recordNotification(tray);
+  await h.clearNotificationHistory();
+  assert.equal((await h.getNotificationHistory()).length, 0);
+  select('B');
+  await h.recordNotification(tray, true);
+  await h.recordNotification(alert(1, 'old', 'item-1'));
+  await h.recordNotification(alert(2, 'shared', account.accountAlarmId('notiva-shared[group]::item')));
+  assert.equal((await h.getNotificationHistory()).length, 0);
+  await h.recordNotification(alert(0));
+  const lateDelivery = h.recordNotification(alert(1));
+  select('A');
+  await lateDelivery;
+  assert.equal((await h.getNotificationHistory()).length, 1);
+  select('B');
+  assert.equal((await h.getNotificationHistory()).length, 1);
+  await h.clearNotificationHistory();
+  select('A');
+  const lateMark = h.markNotificationRead((await h.getNotificationHistory())[0].id);
+  select('A', 'replacement-session');
+  await lateMark;
+  assert.equal((await h.getNotificationHistory())[0].read, false);
+  assert.equal(storage.get(legacy), 'unowned legacy data');
+  assert.equal(storage.size, 3);
   let changes = 0;
   const unsubscribe = h.subscribeNotificationHistory(() => changes++);
   await Promise.all([h.recordNotification(alert(0)), h.recordNotification(alert(0), true), h.recordNotification(alert(1))]);

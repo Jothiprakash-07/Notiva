@@ -5,6 +5,8 @@ import { ActivityIndicator, Modal, Pressable, SectionList, StyleSheet, Text, Vie
 import { SafeAreaView } from "react-native-safe-area-context";
 import ActionRequiredStack from "../../components/home/ActionRequiredStack";
 import { useNotificationHistory } from "../../hooks/useNotificationHistory";
+import { useAuth } from "../../contexts/AuthContext";
+import { itemSessionGeneration } from "../../services/itemAccount";
 import { getItemById, getItems } from "../../services/itemStorage";
 import { clearNotificationHistory, markNotificationRead, NotificationHistoryEntry } from "../../services/notificationHistory";
 import { ItemType, ReminderItem } from "../../types/item";
@@ -19,6 +21,13 @@ const types: Record<ItemType, { label: string; icon: React.ComponentProps<typeof
 };
 
 export default function NotificationsScreen() {
+  const { session } = useAuth();
+  if (!session) return null;
+  return <AccountNotifications key={JSON.stringify([session.user.id, session.sessionId])} />;
+}
+
+function AccountNotifications() {
+  const generation = itemSessionGeneration();
   const { entries, unreadCount, error, loading, refresh } = useNotificationHistory();
   const [stack, setStack] = useState<{ id: string; items: ReminderItem[] } | null>(null);
   const [confirmClear, setConfirmClear] = useState(false);
@@ -48,16 +57,19 @@ export default function NotificationsScreen() {
   }, [entries]);
 
   const openEntry = async (entry: NotificationHistoryEntry) => {
-    if (tapping.current) return;
+    if (tapping.current || generation !== itemSessionGeneration()) return;
     tapping.current = true;
     setMessage(null);
     try {
       const item = await getItemById(entry.itemId);
+      if (generation !== itemSessionGeneration()) return;
       await markNotificationRead(entry.id);
+      if (generation !== itemSessionGeneration()) return;
       if (!item) {
         setMessage("This item is no longer available.");
       } else if (isActionRequired(item)) {
         const items = await getItems();
+        if (generation !== itemSessionGeneration()) return;
         setStack({ id: item.id, items });
       } else {
         router.push({ pathname: "/screens/details/[id]", params: { id: item.id } });
@@ -68,6 +80,7 @@ export default function NotificationsScreen() {
   };
 
   const clear = async () => {
+    if (generation !== itemSessionGeneration()) return;
     setClearing(true);
     try {
       await clearNotificationHistory();

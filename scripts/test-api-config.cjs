@@ -26,8 +26,16 @@ test("development accepts an explicit HTTP LAN URL", () => {
 });
 
 test("development retains the existing fallback and accepts ADB reverse", () => {
-  assert.match(loadConfig(undefined, true), /^http:\/\/192\.168\./);
+  assert.equal(loadConfig(undefined, true), "http://192.168.1.239:5000");
   assert.equal(loadConfig("http://127.0.0.1:5000", true), "http://127.0.0.1:5000");
+});
+
+test("EAS production resolves Render while development keeps the LAN default", () => {
+  const { development, production } = require("../eas.json").build;
+  assert.equal(development.environment, "development");
+  assert.equal(loadConfig(development.env?.EXPO_PUBLIC_API_URL, true), "http://192.168.1.239:5000");
+  assert.equal(production.environment, "production");
+  assert.equal(loadConfig(production.env.EXPO_PUBLIC_API_URL), "https://notiva-tcov.onrender.com");
 });
 
 test("release accepts explicit HTTPS and normalizes trailing slashes", () => {

@@ -1,4 +1,4 @@
-import "../services/notificationService";
+import { getNotificationSettings } from "../services/notificationService";
 import "react-native-reanimated";
 import NativeAlarmCompletion from "../components/common/NativeAlarmCompletion";
 import AppStatusBar from "../components/common/AppStatusBar";
@@ -29,7 +29,6 @@ import {
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { OrganizationProvider } from "../contexts/OrganizationContext";
 import { parseSharedAlarmId } from "../services/sharedAlarms";
-import { getNotificationSettings } from "../services/notificationService";
 import { useColorScheme } from "@/hooks/use-color-scheme";
 
 import { consumeNotificationResponse, notificationResponseKey } from "../services/notificationResponse";
@@ -64,11 +63,10 @@ function RootNavigation() {
   }, []);
 
   useEffect(() => {
-    if (Platform.OS === "web") return;
+    if (Platform.OS === "web" || isLoading || !itemUserId) return;
+    let active = true;
     const record = (notification: Notifications.Notification) => {
-      // Shared history lives in the account/org inbox, not the legacy global
-      // personal history collection (including tray recovery after sign-out).
-      if (String(notification.request.content.data?.itemId).includes("notiva-shared[")) return;
+      if (!active) return;
       void recordNotification(notification).catch(error => console.warn("Could not save notification history:", error));
     };
     const recoverPresented = () => {
@@ -81,8 +79,8 @@ function RootNavigation() {
       if (state === "active") recoverPresented();
     });
     recoverPresented();
-    return () => { receivedSubscription.remove(); appStateSubscription.remove(); };
-  }, []);
+    return () => { active = false; receivedSubscription.remove(); appStateSubscription.remove(); };
+  }, [isLoading, itemUserId]);
 
   useEffect(() => {
     if (Platform.OS === "web" || isLoading || !itemUserId) return;

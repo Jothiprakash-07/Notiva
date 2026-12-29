@@ -1,6 +1,6 @@
 import express from "express";
 import mongoose from "mongoose";
-import cors from "cors";
+import { clientCors } from "./services/clientCors.js";
 import dotenv from "dotenv";
 
 import authRoutes from "./routes/authRoutes.js";
@@ -21,8 +21,7 @@ if (process.env.NODE_ENV === "production" && !process.env.JWT_SECRET?.trim()) {
 
 const app = express();
 
-// Allow frontend requests
-app.use(cors());
+app.use(clientCors(process.env));
 
 // Read JSON request body
 app.use(express.json());
