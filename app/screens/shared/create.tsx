@@ -1,3 +1,4 @@
+import { FormChip, chipRow, shortAlertLabel } from "../../../components/FormChip";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -18,7 +19,7 @@ export default function SharedCreateScreen() {
   const { session } = useAuth(), workspace = useOrganization();
   const { organizationId, id } = useLocalSearchParams<{ organizationId: string; id?: string }>();
   const org = workspace.organizations.find(row => row.organization.id === organizationId);
-  return <SharedPage title={id ? "Edit shared item" : "Create shared item"} subtitle={org?.organization.name ?? "Organization unavailable"}>
+  return <SharedPage compact title={id ? "Edit shared item" : "Create shared item"} subtitle={org?.organization.name ?? "Organization unavailable"}>
     {session && org ? <SharedForm key={`${session.user.id}:${organizationId}:${id ?? "new"}`} account={session.user.id} org={org} id={id} /> : <SharedMessage message="Organization unavailable. Refresh the shared workspace." />}
   </SharedPage>;
 }
@@ -95,23 +96,23 @@ function SharedForm({ account, org, id }: { account: string; org: OrganizationEn
     {error && <SharedMessage message={error} retry={() => { setTick(value => value + 1); void workspace.refresh(); }} />}
     {id && (!verified || !workspace.fresh) && <SharedMessage message="You're offline. Connect to update recipients." />}
     {pending && <SharedMessage message="A creation request is waiting for confirmation. Retry the same item to avoid duplicates." />}
-    <View style={ui.card}><Text style={ui.heading}>Details</Text>
-      {!id && <View style={sharedStyles.row}>{(["reminder", "task", "event"] as const).map(value => <Choice key={value} label={value[0].toUpperCase() + value.slice(1)} selected={type === value} disabled={frozen} onPress={() => setType(value)} />)}</View>}
-      <Field label="Title" value={title} onChangeText={setTitle} editable={!frozen} maxLength={200} /><Field label="Description" value={description} onChangeText={setDescription} editable={!frozen} multiline maxLength={10000} />
+    <View style={[ui.card, ui.formCard]}><Text style={ui.heading}>Details</Text>
+      {!id && <View style={sharedStyles.row}>{(["reminder", "task", "event"] as const).map(value => <Choice compact key={value} label={value[0].toUpperCase() + value.slice(1)} selected={type === value} disabled={frozen} onPress={() => setType(value)} />)}</View>}
+      <Field compact label="Title" value={title} onChangeText={setTitle} editable={!frozen} maxLength={200} /><Field compact label="Description" value={description} onChangeText={setDescription} editable={!frozen} multiline maxLength={10000} />
     </View>
-    <View style={ui.card}><Text style={ui.heading}>Schedule</Text>
+    <View style={[ui.card, ui.formCard]}><Text style={ui.heading}>Schedule</Text>
       <SharedDateTime label="Start" value={start} onChange={setStart} disabled={frozen} />{type === "event" && <SharedDateTime label="End" value={end} onChange={setEnd} disabled={frozen} />}
-      <Text style={ui.label}>Repeat</Text><View style={sharedStyles.row}>{sharedRepeats.map(value => <Choice key={value} label={repeatLabel(value)} selected={repeat === value} disabled={frozen} onPress={() => setRepeat(value)} />)}</View>
+      <Text style={[ui.label, ui.formLabel]}>Repeat</Text><View style={chipRow}>{sharedRepeats.map(value => <FormChip shared accessibilityRole="button" key={value} label={repeatLabel(value)} selected={value !== "none" && repeat === value} disabled={frozen} onPress={() => setRepeat(value)} />)}</View>
       {repeat !== "none" && <Text style={ui.subtitle}>Series timezone: {timeZone}. Only the current occurrence is actionable.</Text>}
-      {repeat === "weekly" && <View style={sharedStyles.row}>{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((label, day) => <Choice key={day} label={label} selected={weeklyDays.includes(day)} disabled={frozen} onPress={() => setWeeklyDays(values => values.includes(day) ? values.filter(value => value !== day) : [...values, day])} />)}</View>}
-      <Text style={ui.label}>Pre-alert</Text><View style={sharedStyles.row}>{sharedPreAlerts.map(minutes => <Choice key={minutes} label={minutes === 0 ? "None" : minutes === 1440 ? "1 day before" : `${minutes} min before`} selected={preAlert === minutes} disabled={frozen} onPress={() => setPreAlert(minutes)} />)}</View>
+      {repeat === "weekly" && <View style={chipRow}>{["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((label, day) => <FormChip shared accessibilityRole="button" key={day} label={label} selected={weeklyDays.includes(day)} disabled={frozen} onPress={() => setWeeklyDays(values => values.includes(day) ? values.filter(value => value !== day) : [...values, day])} />)}</View>}
+      <Text style={[ui.label, ui.formLabel]}>Pre-alert</Text><View style={chipRow}>{sharedPreAlerts.map(minutes => <FormChip shared accessibilityRole="button" key={minutes} label={shortAlertLabel(minutes)} selected={minutes > 0 && preAlert === minutes} disabled={frozen} onPress={() => setPreAlert(minutes)} />)}</View>
     </View>
-    {!id && type === "task" && <View style={ui.card}><Text style={ui.heading}>Task completion</Text>
-      <Choice label="Individual" selected={completionMode === "individual"} disabled={frozen} onPress={() => setCompletionMode("individual")} /><Text style={ui.subtitle}>Each recipient completes this task separately.</Text>
-      <Choice label="Complete for everyone" selected={completionMode === "collective"} disabled={frozen} onPress={() => setCompletionMode("collective")} /><Text style={ui.subtitle}>When any one recipient completes it, the task is completed for everyone.</Text>
+    {!id && type === "task" && <View style={[ui.card, ui.formCard]}><Text style={ui.heading}>Task completion</Text>
+      <Choice compact label="Individual" selected={completionMode === "individual"} disabled={frozen} onPress={() => setCompletionMode("individual")} /><Text style={ui.subtitle}>Each recipient completes this task separately.</Text>
+      <Choice compact label="Complete for everyone" selected={completionMode === "collective"} disabled={frozen} onPress={() => setCompletionMode("collective")} /><Text style={ui.subtitle}>When any one recipient completes it, the task is completed for everyone.</Text>
     </View>}
     {id && <Text style={ui.subtitle}>Changing recipients affects future alerts.{repeat !== "none" ? " Recipient changes apply to the current eligible occurrence and future occurrences." : ""}</Text>}
     {!pending && <SharedTargetPicker modes={id ? org.membership.role === "member" ? ["user"] : ["organization", "team", "user"] : allowedTargetModes(org)} mode={mode} onMode={value => { setMode(value); setTargetsChanged(true); }} teams={teams} people={people} teamIds={teamIds} userIds={userIds} onTeams={values => { setTeamIds(values); setTargetsChanged(true); }} onUsers={values => { setUserIds(values); setTargetsChanged(true); }} disabled={frozen || !!id && (!verified || !workspace.fresh)} />}
-    <Action label={id ? "Save changes" : pending ? "Retry shared creation" : "Create shared item"} onPress={() => { void save(); }} busy={busy} disabled={!verified || !workspace.fresh} />
+    <Action compact label={id ? "Save changes" : pending ? "Retry shared creation" : "Create shared item"} onPress={() => { void save(); }} busy={busy} disabled={!verified || !workspace.fresh} />
   </>;
 }

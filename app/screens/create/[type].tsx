@@ -1,3 +1,4 @@
+import { FormChip, chipRow, shortAlertLabel } from "../../../components/FormChip";
 import { formatDate, formatTime } from "../../../utils/dateFormat";
 import { priorityColors } from "../../../constants/itemColors";
 import { ITEM_CATEGORIES as categories } from "../../../constants/itemCategories";
@@ -101,22 +102,6 @@ function titleFor(type: ItemType) {
   return "New Birthday";
 }
 
-function subtitleFor(type: ItemType) {
-  if (type === "reminder") {
-    return "Create a reminder for something important.";
-  }
-
-  if (type === "task") {
-    return "Plan a task and stay on track.";
-  }
-
-  if (type === "event") {
-    return "Add an event to your schedule.";
-  }
-
-  return "Never miss an important birthday.";
-}
-
 export default function CreateItemScreen() {
   const params = useLocalSearchParams<{
     type?: string;
@@ -130,16 +115,8 @@ export default function CreateItemScreen() {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
 
-  const [category, setCategory] =
-    useState<string | undefined>(params.id ? undefined : "Personal");
-
-  const [priority, setPriority] =
-    useState<Priority | undefined>(
-      !params.id && (type === "reminder" || type === "task") ? "Medium" : undefined
-    );
-  const [priorityExpanded, setPriorityExpanded] = useState(!params.id);
-  const [categoryExpanded, setCategoryExpanded] = useState(!params.id);
-  const [alertExpanded, setAlertExpanded] = useState(!params.id);
+  const [category, setCategory] = useState<string>();
+  const [priority, setPriority] = useState<Priority>();
 
   const [date, setDate] =
     useState(new Date());
@@ -162,9 +139,7 @@ export default function CreateItemScreen() {
   const [weeklyDays, setWeeklyDays] = useState<number[]>([]);
 
   const [alertBefore, setAlertBefore] =
-    useState<AlertBefore | undefined>(
-      params.id ? undefined : { label: "5 Minutes Before", minutes: 5 }
-    );
+    useState<AlertBefore>();
 
   const [allDay, setAllDay] =
     useState(
@@ -245,9 +220,6 @@ export default function CreateItemScreen() {
         );
         setCategory(item.category || undefined);
         setPriority(item.priority || undefined);
-        setCategoryExpanded(Boolean(item.category));
-        setPriorityExpanded(Boolean(item.priority));
-        setAlertExpanded(Boolean(item.alertBefore?.minutes));
 
         setDate(start);
         setTime(start);
@@ -670,7 +642,6 @@ export default function CreateItemScreen() {
         </Pressable>
 
         <Text
-          numberOfLines={1}
           style={
             styles.headerTitle
           }
@@ -689,36 +660,12 @@ export default function CreateItemScreen() {
         showsVerticalScrollIndicator={
           false
         }
+        automaticallyAdjustKeyboardInsets
         keyboardShouldPersistTaps="handled"
         contentContainerStyle={
           styles.content
         }
       >
-        {/* Intro */}
-        {!params.id ? (
-          <View
-            style={
-              styles.intro
-            }
-          >
-            <Text
-              style={
-                styles.introTitle
-              }
-            >
-              {titleFor(type)}
-            </Text>
-
-            <Text
-              style={
-                styles.introText
-              }
-            >
-              {subtitleFor(type)}
-            </Text>
-          </View>
-        ) : null}
-
         {error ? (
           <View
             style={
@@ -817,7 +764,7 @@ export default function CreateItemScreen() {
                 styles.switchRow
               }
             >
-              <View>
+              <View style={{ flex: 1 }}>
                 <Text
                   style={
                     styles.switchTitle
@@ -935,7 +882,6 @@ export default function CreateItemScreen() {
                 </Text>
 
                 <Text
-                  numberOfLines={1}
                   style={
                     styles.whenText
                   }
@@ -995,7 +941,6 @@ export default function CreateItemScreen() {
                 </Text>
 
                 <Text
-                  numberOfLines={1}
                   style={[
                     styles.whenText,
 
@@ -1064,9 +1009,6 @@ export default function CreateItemScreen() {
                     </Text>
 
                     <Text
-                      numberOfLines={
-                        1
-                      }
                       style={
                         styles.whenText
                       }
@@ -1128,9 +1070,6 @@ export default function CreateItemScreen() {
                     </Text>
 
                     <Text
-                      numberOfLines={
-                        1
-                      }
                       style={[
                         styles.whenText,
 
@@ -1210,33 +1149,33 @@ export default function CreateItemScreen() {
         {/* Priority */}
         {type !== "birthday" && type !== "event" && <View style={styles.sectionCard}>
           <Text style={[styles.cardHeading, styles.optionHeading]}>Priority</Text>
-          {!priorityExpanded ? <Pressable accessibilityRole="button" style={styles.chip} onPress={() => setPriorityExpanded(true)}><Text style={styles.chipText}>Add Priority</Text></Pressable> :
-            <View style={styles.chips}>
-              <Pressable accessibilityRole="radio" accessibilityState={{ checked: !priority }} style={[styles.chip, !priority && styles.active]} onPress={() => { setPriority(undefined); setPriorityExpanded(false); }}><Text style={!priority ? styles.activeText : styles.chipText}>None</Text></Pressable>
-              {(["Low", "Medium", "High"] as Priority[]).map(value => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: priority === value }} onPress={() => setPriority(value)} style={[styles.chip, priority === value && { backgroundColor: priorityColors[value].backgroundColor, borderColor: priorityColors[value].color }]}><Text style={[styles.chipText, priority === value && { color: priorityColors[value].color }]}>{value}</Text></Pressable>)}
-            </View>}
+            <View style={chipRow}>
+              <FormChip accessibilityRole="button" onPress={() => setPriority(undefined)} label="None" />
+              {(["Low", "Medium", "High"] as Priority[]).map(value => <FormChip key={value} accessibilityRole="radio" accessibilityState={{ checked: priority === value }} onPress={() => setPriority(value)} label={value} priorityColor={priority === value ? priorityColors[value] : undefined} />)}
+            </View>
         </View>}
 
         {/* Repeat */}
         <View style={styles.sectionCard}>
           <Text style={[styles.cardHeading, styles.optionHeading]}>Repeat</Text>
-          <View style={styles.chips}>
-            {repeatOptions.map(option => <Pressable key={option.value} accessibilityRole="radio" accessibilityState={{ checked: repeat === option.value }} style={[styles.chip, repeat === option.value && styles.active]} onPress={() => {
-              setRepeat(option.value);
-              if (option.value === "weekly" && !weeklyDays.length) setWeeklyDays([date.getDay()]);
-            }}><Text style={repeat === option.value ? styles.activeText : styles.chipText}>{option.label}</Text></Pressable>)}
+          <View style={chipRow}>
+            {repeatOptions.map(option => {
+              const selected = repeat !== "none" && repeat === option.value;
+              return <FormChip key={option.value} accessibilityRole="radio" accessibilityState={{ checked: selected }} selected={selected} onPress={() => {
+                setRepeat(option.value);
+                if (option.value === "weekly" && !weeklyDays.length) setWeeklyDays([date.getDay()]);
+              }} label={option.label} />;
+            })}
           </View>
           {repeat === "weekdays" && <Text style={styles.helper}>Repeats Monday to Friday</Text>}
           {repeat === "weekly" && <>
             <Text style={styles.helper}>Repeat on · choose one or more days</Text>
-            <View style={styles.chips}>
+            <View style={chipRow}>
               {["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"].map((label, day) => {
                 const selected = weeklyDays.includes(day);
-                return <Pressable key={day} accessibilityRole="checkbox" accessibilityLabel={label}
-                  accessibilityState={{ checked: selected }} style={[styles.chip, selected && styles.active]}
-                  onPress={() => setWeeklyDays(days => selected ? days.filter(value => value !== day) : [...days, day].sort((a, b) => a - b))}>
-                  <Text style={selected ? styles.activeText : styles.chipText}>{label}</Text>
-                </Pressable>;
+                return <FormChip key={day} accessibilityRole="checkbox" accessibilityLabel={label}
+                  accessibilityState={{ checked: selected }} selected={selected}
+                  onPress={() => setWeeklyDays(days => selected ? days.filter(value => value !== day) : [...days, day].sort((a, b) => a - b))} label={label} />;
               })}
             </View>
           </>}
@@ -1245,24 +1184,22 @@ export default function CreateItemScreen() {
         {/* Alert */}
         <View style={styles.sectionCard}>
           <Text style={[styles.cardHeading, styles.optionHeading]}>Alert Before</Text>
-          {!alertExpanded ? <Pressable accessibilityRole="button" style={styles.chip} onPress={() => setAlertExpanded(true)}><Text style={styles.chipText}>Add Alert</Text></Pressable> :
-            <View style={styles.chips}>
+            <View style={chipRow}>
               {shownAlerts.map(value => {
-                const selected = (alertBefore?.minutes ?? 0) === value.minutes;
-                return <Pressable key={value.minutes} accessibilityRole="radio" accessibilityState={{ checked: selected }} style={[styles.chip, selected && styles.active]} onPress={() => { setAlertBefore(value.minutes ? value : undefined); if (!value.minutes) setAlertExpanded(false); }}><Text style={selected ? styles.activeText : styles.chipText}>{value.label}</Text></Pressable>;
+                const selected = !!value.minutes && alertBefore?.minutes === value.minutes;
+                return <FormChip key={value.minutes} accessibilityRole="radio" accessibilityState={{ checked: selected }} selected={selected} onPress={() => setAlertBefore(value.minutes ? value : undefined)} label={shortAlertLabel(value.minutes)} />;
               })}
-            </View>}
-          <Text style={styles.helper}>Optional advance notification. The main alarm still rings at the selected time.</Text>
+            </View>
+          <Text style={styles.helper}>Main alarm rings at the scheduled time.</Text>
         </View>
 
         {/* Category */}
         <View style={styles.sectionCard}>
           <Text style={[styles.cardHeading, styles.optionHeading]}>Category</Text>
-          {!categoryExpanded ? <Pressable accessibilityRole="button" style={styles.chip} onPress={() => setCategoryExpanded(true)}><Text style={styles.chipText}>Add Category</Text></Pressable> :
-            <View style={styles.chips}>
-              <Pressable accessibilityRole="radio" accessibilityState={{ checked: !category }} style={[styles.chip, !category && styles.active]} onPress={() => { setCategory(undefined); setCategoryExpanded(false); }}><Text style={!category ? styles.activeText : styles.chipText}>None</Text></Pressable>
-              {Array.from(new Set<string>([...categories, ...(category ? [category] : [])])).map(value => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: category === value }} style={[styles.chip, category === value && styles.active]} onPress={() => setCategory(value)}><Text style={category === value ? styles.activeText : styles.chipText}>{value}</Text></Pressable>)}
-            </View>}
+            <View style={chipRow}>
+              <FormChip accessibilityRole="button" onPress={() => setCategory(undefined)} label="None" />
+              {Array.from(new Set<string>([...categories, ...(category ? [category] : [])])).map(value => <FormChip key={value} accessibilityRole="radio" accessibilityState={{ checked: category === value }} selected={category === value} onPress={() => setCategory(value)} label={value} />)}
+            </View>
         </View>
 
         {/* Save */}
@@ -1379,12 +1316,12 @@ const styles =
     },
 
     header: {
-      height: 62,
+      minHeight: 56,
       flexDirection: "row",
       alignItems: "center",
       justifyContent:
         "space-between",
-      paddingHorizontal: 18,
+      paddingHorizontal: 12,
       backgroundColor:
         "#ffffff",
       borderBottomWidth: 1,
@@ -1393,8 +1330,8 @@ const styles =
     },
 
     backButton: {
-      width: 38,
-      height: 38,
+      width: 48,
+      height: 48,
       borderRadius: 19,
       alignItems: "center",
       justifyContent:
@@ -1404,49 +1341,31 @@ const styles =
     headerTitle: {
       flex: 1,
       textAlign: "center",
-      fontSize: 19,
-      lineHeight: 24,
+      fontSize: 22,
+      lineHeight: 28,
       fontWeight: "900",
       color: "#111827",
       paddingHorizontal: 8,
     },
 
     headerRightSpace: {
-      width: 38,
-      height: 38,
+      width: 48,
+      height: 48,
     },
 
     content: {
-      paddingHorizontal: 18,
-      paddingTop: 20,
-      paddingBottom: 45,
-    },
-
-    intro: {
-      marginBottom: 20,
-    },
-
-    introTitle: {
-      fontSize: 26,
-      lineHeight: 32,
-      fontWeight: "900",
-      color: "#171329",
-      marginBottom: 5,
-    },
-
-    introText: {
-      fontSize: 14,
-      lineHeight: 21,
-      color: "#6b7280",
+      paddingHorizontal: 12,
+      paddingTop: 10,
+      paddingBottom: 24,
     },
 
     sectionCard: {
       backgroundColor:
         "#ffffff",
       borderRadius: 18,
-      paddingHorizontal: 18,
-      paddingVertical: 21,
-      marginBottom: 14,
+      paddingHorizontal: 12,
+      paddingVertical: 12,
+      marginBottom: 9,
       borderWidth: 1,
       borderColor:
         "#efedf8",
@@ -1467,7 +1386,7 @@ const styles =
       flexDirection: "row",
       alignItems: "center",
       gap: 10,
-      marginBottom: 16,
+      marginBottom: 8,
     },
 
     sectionIcon: {
@@ -1481,49 +1400,50 @@ const styles =
         "center",
     },
 
-    optionHeading: { marginBottom: 13 },
+    optionHeading: { marginBottom: 0 },
 
     cardHeading: {
-      fontSize: 16,
+      fontSize: 17,
       lineHeight: 21,
       fontWeight: "900",
       color: "#171329",
     },
 
     label: {
-      fontSize: 13,
+      fontSize: 14,
       lineHeight: 18,
       color: "#374151",
       fontWeight: "700",
-      marginBottom: 7,
+      marginBottom: 5,
       marginTop: 2,
     },
 
     input: {
       width: "100%",
-      minHeight: 52,
+      minHeight: 48,
       borderWidth: 1,
       borderColor:
         "#deddf0",
       borderRadius: 13,
       paddingHorizontal: 14,
       color: "#111827",
-      fontSize: 14,
+      fontSize: 16,
       backgroundColor:
         "#fafaff",
-      marginBottom: 15,
+      marginBottom: 8,
     },
 
     multiline: {
-      minHeight: 96,
-      paddingTop: 13,
-      paddingBottom: 13,
+      minHeight: 90,
+      marginBottom: 0,
+      paddingTop: 8,
+      paddingBottom: 8,
       textAlignVertical:
         "top",
     },
 
     inputWithIcon: {
-      minHeight: 52,
+      minHeight: 48,
       width: "100%",
       flexDirection: "row",
       alignItems: "center",
@@ -1535,35 +1455,35 @@ const styles =
       backgroundColor:
         "#fafaff",
       paddingHorizontal: 14,
-      marginBottom: 15,
+      marginBottom: 8,
     },
 
     inlineInput: {
       flex: 1,
       color: "#111827",
-      fontSize: 14,
-      minHeight: 50,
+      fontSize: 16,
+      minHeight: 46,
     },
 
     whenRow: {
       flexDirection: "row",
       gap: 10,
       width: "100%",
-      marginBottom: 16,
+      marginBottom: 8,
     },
 
     when: {
       flex: 1,
       minWidth: 0,
-      minHeight: 68,
+      minHeight: 56,
       borderWidth: 1,
       borderColor:
         "#deddf0",
       borderRadius: 14,
       flexDirection: "row",
       alignItems: "center",
-      paddingHorizontal: 11,
-      gap: 9,
+      paddingHorizontal: 7,
+      gap: 6,
       backgroundColor:
         "#fafaff",
     },
@@ -1597,7 +1517,7 @@ const styles =
     },
 
     whenLabel: {
-      fontSize: 10,
+      fontSize: 12,
       lineHeight: 14,
       color: "#6b7280",
       marginBottom: 2,
@@ -1607,56 +1527,16 @@ const styles =
     whenText: {
       color: "#171329",
       fontWeight: "800",
-      fontSize: 12,
+      fontSize: 13,
     },
 
     disabledText: {
       color: "#9ca3af",
     },
 
-    chips: {
-      flexDirection: "row",
-      flexWrap: "wrap",
-      gap: 11,
-      width: "100%",
-    },
-
-    chip: {
-      minHeight: 38,
-      borderRadius: 19,
-      borderWidth: 1,
-      borderColor:
-        "#cfcaff",
-      paddingHorizontal: 15,
-      paddingVertical: 8,
-      justifyContent:
-        "center",
-      alignItems: "center",
-      backgroundColor:
-        "#ffffff",
-    },
-
-    active: {
-      backgroundColor:
-        "#4d3fe6",
-      borderColor:
-        "#4d3fe6",
-    },
-
-    chipText: {
-      color: "#4d3fe6",
-      fontWeight: "700",
-      fontSize: 12,
-    },
-
-    activeText: {
-      color: "#ffffff",
-      fontWeight: "800",
-      fontSize: 12,
-    },
-
     switchRow: {
-      minHeight: 58,
+      minHeight: 48,
+      marginTop: 6,
       flexDirection: "row",
       justifyContent:
         "space-between",
@@ -1664,7 +1544,7 @@ const styles =
       borderTopWidth: 1,
       borderTopColor:
         "#f0eff7",
-      paddingTop: 12,
+      paddingTop: 6,
     },
 
     switchTitle: {
@@ -1693,7 +1573,7 @@ const styles =
     },
 
     helper: {
-      flex: 1,
+      marginVertical: 4,
       color: "#6b7280",
       fontSize: 12,
       lineHeight: 18,
@@ -1711,7 +1591,7 @@ const styles =
       borderWidth: 1,
       borderColor:
         "#fecaca",
-      marginBottom: 14,
+      marginBottom: 9,
     },
 
     error: {
@@ -1724,8 +1604,8 @@ const styles =
 
     save: {
       width: "100%",
-      minHeight: 56,
-      marginTop: 8,
+      minHeight: 52,
+      marginTop: 0,
       backgroundColor:
         "#4d3fe6",
       borderRadius: 14,
@@ -1733,7 +1613,7 @@ const styles =
       alignItems: "center",
       justifyContent:
         "center",
-      gap: 9,
+      gap: 6,
 
       shadowColor:
         "#4d3fe6",
@@ -1773,7 +1653,7 @@ const styles =
       marginTop: 14,
       marginBottom: 18,
       color: "#171329",
-      fontSize: 16,
+      fontSize: 17,
       fontWeight: "800",
       textAlign: "center",
     },

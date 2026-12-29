@@ -51,7 +51,7 @@ function load(relative) {
       saveItem: async item => { saved = item; }, updateItem: async item => { saved = item; }, rescheduleItem: async item => { saved = item; } };
     if (id.endsWith('services/notificationService')) return { scheduleItemNotifications: async () => { schedulingCalls++; return ['native-alarm:test']; }, cancelNotifications: async () => {} };
     if (id.endsWith('services/appSettings')) return { getAppSettings: async () => ({ weekStartsOn: 1 }), useAppSettings: () => ({ weekStartsOn: 1 }) };
-    return load(path.resolve(path.dirname(file), id + '.ts'));
+    return load(path.resolve(path.dirname(file), id + (id.endsWith('/FormChip') ? '.tsx' : '.ts')));
   } });
   return module.exports;
 }
@@ -73,25 +73,34 @@ const make = (id, overrides = {}) => ({ id, title: id, type: 'task', startAt: ne
   for (const type of ['reminder', 'task', 'event', 'birthday']) {
     params = { type }; existing = undefined; saved = undefined;
     await render(Create);
-    assert.ok(checked('Personal'));
-    assert.ok(checked('5 Minutes Before'));
-    assert.equal(checked('Medium'), ['reminder', 'task'].includes(type));
-    assert.ok(checked('None'));
+    assert.equal(document.querySelectorAll('[aria-checked=true]').length, 0);
+    const labels = [...document.querySelectorAll('button')].map(button => button.textContent);
+    for (const label of type === 'birthday' ? ['None', '5 min', '1 day', '2 days', '1 week'] : ['None', '5 min', '10 min', '15 min', '30 min', '1 hr', '1 day']) {
+      assert.ok(labels.includes(label), type + ' missing ' + label);
+    }
     await title('New item');
     await click(`Save ${type[0].toUpperCase() + type.slice(1)}`);
     assert.ok(saved, type + ': ' + document.body.textContent);
-    assert.equal(saved.category, 'Personal'); assert.equal(saved.priority, ['reminder', 'task'].includes(type) ? 'Medium' : undefined); assert.equal(saved.alertBefore.minutes, 5); assert.equal(saved.repeat, 'none');
+    assert.equal(saved.category, undefined); assert.equal(saved.priority, undefined); assert.equal(saved.alertBefore, undefined); assert.equal(saved.repeat, 'none');
   }
   params = { type: 'task' }; await render(Create);
+  for (const label of ['High', 'Daily', '10 min', 'Work']) {
+    await click(label);
+    assert.ok(checked(label));
+  }
+  const resets = [...document.querySelectorAll('button')].filter(button => button.textContent === 'None');
+  assert.equal(resets.length, 4);
+  await React.act(async () => resets.forEach(button => button.click()));
+  assert.equal(document.querySelectorAll('[aria-checked=true]').length, 0);
   const callsBeforeSelections = schedulingCalls;
   await click('High');
   await click('Work');
-  await click('10 Minutes Before'); await click('Weekly');
+  await click('10 min'); await click('Weekly');
   assert.ok(checked('Wed'), 'selected date supplies initial weekday');
   await click('Mon'); await click('Fri');
   assert.equal(schedulingCalls, callsBeforeSelections, 'form selections must not invoke scheduling/permission checks');
   await title('Selected'); await click('Save Task');
-  assert.equal(saved.priority, 'High'); assert.equal(saved.category, 'Work'); assert.equal(saved.alertBefore.minutes, 10); assert.equal(saved.repeat, 'weekly');
+  assert.equal(saved.priority, 'High'); assert.equal(saved.category, 'Work'); assert.deepEqual({ ...saved.alertBefore }, { minutes: 10, label: '10 Minutes Before' }); assert.equal(saved.repeat, 'weekly');
   assert.deepEqual(Array.from(saved.weeklyDays), [1, 3, 5]);
   assert.equal(schedulingCalls, callsBeforeSelections, 'Weekly storage owns scheduling; no duplicate screen scheduling');
   saved = undefined;
@@ -110,16 +119,16 @@ const make = (id, overrides = {}) => ({ id, title: id, type: 'task', startAt: ne
   for (const type of ['reminder', 'task', 'event', 'birthday']) {
     existing = make('edit', { type, category: 'Custom category', priority: ['reminder', 'task'].includes(type) ? 'Low' : undefined, alertBefore: { label: '1 Day Before', minutes: 1440 }, repeat: 'yearly' });
     params = { type, id: existing.id }; await render(Create);
-    assert.ok(checked('Custom category')); assert.ok(checked('1 Day Before')); assert.ok(checked('Yearly'));
+    assert.ok(checked('Custom category')); assert.ok(checked('1 day')); assert.ok(checked('Yearly'));
     await click(`Save ${type[0].toUpperCase() + type.slice(1)}`);
     assert.equal(saved.category, existing.category); assert.equal(saved.priority, existing.priority); assert.equal(saved.alertBefore.minutes, 1440); assert.equal(saved.repeat, 'yearly');
   }
   for (const type of ['reminder', 'task', 'event', 'birthday']) {
     existing = make('edit-empty', { type }); params = { type, id: existing.id };
     await render(Create);
-    assert.ok(document.body.textContent.includes('Add Category'));
-    assert.ok(document.body.textContent.includes('Add Alert'));
-    assert.ok(!checked('Medium')); assert.ok(!checked('Personal')); assert.ok(!checked('5 Minutes Before'));
+    assert.ok(document.body.textContent.includes('Personal'));
+    assert.ok(document.body.textContent.includes('5 min'));
+    assert.ok(!checked('Medium')); assert.ok(!checked('Personal')); assert.ok(!checked('5 min'));
     await click(`Save ${type[0].toUpperCase() + type.slice(1)}`);
     assert.equal(saved.category, undefined); assert.equal(saved.priority, undefined); assert.equal(saved.alertBefore, undefined); assert.equal(saved.repeat, 'none');
   }
@@ -140,14 +149,14 @@ const make = (id, overrides = {}) => ({ id, title: id, type: 'task', startAt: ne
   }
   const unchanged = JSON.stringify(conflictRow);
   rows = [conflictRow]; existing = undefined; params = { type: 'task' }; saved = undefined;
-  await render(Create); await title('Keep entered title'); await click('High'); await click('Work'); await click('10 Minutes Before');
+  await render(Create); await title('Keep entered title'); await click('High'); await click('Work'); await click('10 min');
   const inputBefore = [...document.querySelectorAll('input')].map(input => input.value);
   const scheduleBefore = schedulingCalls;
   await click('Save Task');
   assert.ok(document.body.textContent.includes('Schedule conflict')); assert.equal(saved, undefined); assert.equal(schedulingCalls, scheduleBefore);
   await click('Change Time');
   assert.equal(saved, undefined); assert.deepEqual([...document.querySelectorAll('input')].map(input => input.value), inputBefore);
-  assert.ok(checked('High')); assert.ok(checked('Work')); assert.ok(checked('10 Minutes Before'));
+  assert.ok(checked('High')); assert.ok(checked('Work')); assert.ok(checked('10 min'));
   await click('Save Task'); await click('Keep Same Time');
   assert.equal(saved.title, 'Keep entered title'); assert.equal(saved.priority, 'High'); assert.equal(saved.category, 'Work');
   assert.equal(JSON.stringify(conflictRow), unchanged); assert.equal(schedulingCalls, scheduleBefore + 1);

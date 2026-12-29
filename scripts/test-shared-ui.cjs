@@ -101,10 +101,21 @@ async function run() {
   await input('Find employees by name or Notiva ID', 'bob'); assert.ok(!buttons().some(button => button.getAttribute('aria-label') === 'Alice')); assert.ok(buttons().some(button => button.getAttribute('aria-label') === 'Bob')); check('employee multi-select and safe name/Notiva ID search');
   role = 'member'; params = { organizationId: 'one' };
   const Form = load('app/screens/shared/create.tsx').default;
-  await render(Form); await click('Task'); await input('Title', 'Employee task'); await click('Complete for everyone'); await click('Alice'); await click('Bob');
+  await render(Form);
+  for (const label of ['None', '5 min', '10 min', '15 min', '30 min', '1 hr', '1 day']) {
+    assert.ok(buttons().some(button => button.textContent === label), label);
+  }
+  const resets = buttons().filter(button => ['None', 'Does not repeat'].includes(button.textContent));
+  assert.equal(resets.length, 2);
+  assert.ok(resets.every(button => button.getAttribute('aria-pressed') === 'false'));
+  await click('Daily'); await click('5 min');
+  for (const label of ['Daily', '5 min']) assert.equal(buttons().find(button => button.textContent === label).getAttribute('aria-pressed'), 'true');
+  await React.act(async () => resets.forEach(button => button.click()));
+  assert.ok(resets.every(button => button.getAttribute('aria-pressed') === 'false'));
+  await click('Task'); await input('Title', 'Employee task'); await click('Complete for everyone'); await click('Alice'); await click('Bob');
   assert.ok(!document.body.textContent.includes('Entire Organization')); assert.ok(!buttons().some(button => button.textContent === 'Teams'));
   assert.ok(document.body.textContent.includes('When any one recipient completes it'));
-  await click('Create shared item'); assert.equal(creations[0].draft.collectiveRule, 'any'); assert.equal(creations[0].draft.targets.length, 2); assert.equal(creations[0].draft.recurrence.repeat, 'none'); check('Member selected-only collective ANY creation submits canonical payload');
+  await click('Create shared item'); assert.equal(creations[0].draft.schedule.alertBefore.minutes, 0); assert.equal(creations[0].draft.collectiveRule, 'any'); assert.equal(creations[0].draft.targets.length, 2); assert.equal(creations[0].draft.recurrence.repeat, 'none'); check('Member selected-only collective ANY creation submits canonical payload');
   await click('Weekly'); assert.ok(buttons().some(button => button.textContent === 'Sun')); assert.ok(document.body.textContent.includes('Series timezone:'));
   await click('Daily'); await click('Create shared item'); assert.equal(creations[1].draft.recurrence.repeat, 'daily'); assert.ok(creations[1].draft.recurrence.timeZone); check('rendered recurrence selector exposes weekly days and submits daily timezone rule');
   role = 'owner'; params = { organizationId: 'one', id: 'first' }; await render(Form);

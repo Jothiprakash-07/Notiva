@@ -1,6 +1,7 @@
+
 {
   "expo": {
-    "name": "Reminder54",
+    "name": "Notiva",
     "slug": "Reminder54",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -48,6 +49,7 @@
       ],
 
       "./plugins/withNeutralPickers",
+
       [
         "@react-native-community/datetimepicker",
         {

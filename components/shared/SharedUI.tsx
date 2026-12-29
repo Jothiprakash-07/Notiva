@@ -12,18 +12,18 @@ import type { OrganizationPerson, OrganizationTeam, SharedEntry, SharedTarget } 
 import { completionSummary, sharedDisplayStatus } from "../../utils/sharedPermissions";
 import { formatDate, formatTime } from "../../utils/dateFormat";
 import { isSharedRecurring, repeatLabel } from "../../utils/sharedRecurrence";
-export function SharedPage({ title, subtitle, back = true, backToProfile = false, refreshing = false, onRefresh, children }: PropsWithChildren<{
-  title: string; subtitle?: string; back?: boolean; backToProfile?: boolean; refreshing?: boolean; onRefresh?: () => void }>) {
+export function SharedPage({ compact, title, subtitle, back = true, backToProfile = false, refreshing = false, onRefresh, children }: PropsWithChildren<{
+  compact?: boolean; title: string; subtitle?: string; back?: boolean; backToProfile?: boolean; refreshing?: boolean; onRefresh?: () => void }>) {
   return <SafeAreaView edges={["top", "left", "right", ...(back ? ["bottom" as const] : [])]} style={styles.safe}>
-    <View style={styles.header}><View style={styles.headerInner}>
-      {back && <Pressable accessibilityRole="button" accessibilityLabel={backToProfile ? "Go back" : "Back to shared workspace"} onPress={() => router.canGoBack() ? router.back() : router.replace(backToProfile ? "/(tabs)/profile" : "/(tabs)/team")} style={ui.back}><Ionicons name="arrow-back" size={22} color={purple} /></Pressable>}
+    <View style={styles.header}><View style={[styles.headerInner, compact && { paddingVertical: 6 }]}>
+      {back && <Pressable accessibilityRole="button" accessibilityLabel={backToProfile ? "Go back" : "Back to shared workspace"} onPress={() => router.canGoBack() ? router.back() : router.replace(backToProfile ? "/(tabs)/profile" : "/(tabs)/team")} style={[ui.back, compact && styles.formTarget]}><Ionicons name="arrow-back" size={22} color={purple} /></Pressable>}
       <View style={ui.flex}>
         <Text style={styles.eyebrow}>{subtitle || "Team workspace"}</Text>
-        <Text accessibilityRole="header" style={styles.title}>{title}</Text>
+        <Text accessibilityRole="header" style={[styles.title, compact && { fontSize: 23 }]}>{title}</Text>
       </View>
     </View></View>
     <KeyboardAvoidingView style={ui.flex} behavior={Platform.OS === "ios" ? "padding" : "height"}>
-      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={styles.content} refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={purple} /> : undefined}>{children}</ScrollView>
+      <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={[styles.content, compact && { padding: 12, gap: 8 }]} refreshControl={onRefresh ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={purple} /> : undefined}>{children}</ScrollView>
     </KeyboardAvoidingView>
   </SafeAreaView>;
 }
@@ -44,18 +44,18 @@ export function TeamAvatar({ name }: { name?: string | null }) {
 export function TeamMeta({ label, value }: { label: string; value: string }) {
   return <Text style={ui.subtitle}><Text style={ui.label}>{label}</Text>{"  "}{value}</Text>;
 }
-export function TeamAction({ label, onPress, busy = false, disabled = false, destructive = false, secondary = false, icon, accessibilityLabel }: {
-  label: string; onPress: () => void; busy?: boolean; disabled?: boolean; destructive?: boolean; secondary?: boolean; icon?: IconName; accessibilityLabel?: string;
+export function TeamAction({ compact, label, onPress, busy = false, disabled = false, destructive = false, secondary = false, icon, accessibilityLabel }: {
+  compact?: boolean; label: string; onPress: () => void; busy?: boolean; disabled?: boolean; destructive?: boolean; secondary?: boolean; icon?: IconName; accessibilityLabel?: string;
 }) {
   const color = destructive ? "#B43242" : secondary ? purple : "white";
   return <Pressable accessibilityRole="button" accessibilityLabel={accessibilityLabel} accessibilityState={{ disabled: disabled || busy, busy }} disabled={disabled || busy} onPress={onPress}
-    style={({ pressed }) => [styles.action, secondary && styles.secondary, destructive && ui.destructive, pressed && ui.pressed, (disabled || busy) && ui.disabled]}>
+    style={({ pressed }) => [styles.action, compact && { minHeight: 52 }, secondary && styles.secondary, destructive && ui.destructive, pressed && ui.pressed, (disabled || busy) && ui.disabled]}>
     {busy ? <ActivityIndicator color={color} /> : <>{icon && <Ionicons name={icon} color={color} size={17} />}<Text style={[ui.buttonText, styles.controlText, { color }]}>{label}</Text></>}
   </Pressable>;
 }
-export function TeamField({ label, multiline, ...props }: TextInputProps & { label: string }) {
-  return <View style={ui.field}><Text style={ui.label}>{label}</Text>
-    <TextInput {...props} accessibilityLabel={label} multiline={multiline} placeholderTextColor="#777184" style={[ui.inputWrap, styles.input, multiline && styles.multiline]} />
+export function TeamField({ compact, label, multiline, ...props }: TextInputProps & { label: string; compact?: boolean }) {
+  return <View style={ui.field}><Text style={[ui.label, compact && teamUI.formLabel]}>{label}</Text>
+    <TextInput {...props} accessibilityLabel={label} multiline={multiline} placeholderTextColor="#777184" style={[ui.inputWrap, styles.input, multiline && styles.multiline, compact && teamUI.formInput, compact && multiline && { minHeight: 90 }]} />
   </View>;
 }
 export function TeamStatus({ status }: { status: string }) {
@@ -69,8 +69,8 @@ export function TeamRow({ icon, title, detail, onPress, disabled = false }: { ic
   return onPress ? <Pressable accessibilityRole="button" accessibilityLabel={title} disabled={disabled} onPress={onPress} style={({ pressed }) => [teamUI.listRow, pressed && ui.pressed, disabled && ui.disabled]}>{content}</Pressable>
     : <View style={teamUI.listRow}>{content}</View>;
 }
-export function Choice({ label, selected, onPress, disabled = false, segment = false }: { label: string; selected: boolean; onPress: () => void; disabled?: boolean; segment?: boolean }) {
-  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected, disabled }} disabled={disabled} onPress={onPress} style={[styles.choice, segment && styles.segment, selected && styles.selected, disabled && ui.disabled]}><Text style={[ui.rowTitle, styles.controlText, selected && { color: purple }]}>{label}</Text></Pressable>;
+export function Choice({ compact, label, selected, onPress, disabled = false, segment = false }: { label: string; selected: boolean; onPress: () => void; disabled?: boolean; compact?: boolean; segment?: boolean }) {
+  return <Pressable accessibilityRole="button" accessibilityLabel={label} accessibilityState={{ selected, disabled }} disabled={disabled} onPress={onPress} style={[styles.choice, compact && styles.formTarget, segment && styles.segment, selected && styles.selected, disabled && ui.disabled]}><Text style={[ui.rowTitle, styles.controlText, selected && { color: purple }]}>{label}</Text></Pressable>;
 }
 export function OrganizationSwitcher() {
   const { organizations, current, select } = useOrganization(), [open, setOpen] = useState(false);
@@ -123,6 +123,10 @@ export const sharedStyles = StyleSheet.create({
 export const teamUI = {
   ...ui,
   ...StyleSheet.create({
+    formCard: { padding: 12, gap: 6 },
+    formLabel: { fontSize: 14 },
+    formInput: { minHeight: 48, fontSize: 16 },
+    formRow: { minHeight: 48, flexWrap: "wrap" },
     card: { padding: 14, gap: 8, borderRadius: 16, backgroundColor: "white", borderWidth: 1, borderColor: "#E9E5F0" },
     rowTitle: { fontSize: 16, fontWeight: "700", color: "#302A40", flexShrink: 1 },
     row: { flexDirection: "row", alignItems: "center", gap: 8, minHeight: 44 },
@@ -144,6 +148,7 @@ const styles = StyleSheet.create({
   controlText: { fontSize: 13, flexShrink: 1, textAlign: "center" },
   input: { minHeight: 44, paddingHorizontal: 12, paddingVertical: 8, color: "#171329", fontSize: 14 },
   multiline: { minHeight: 60, textAlignVertical: "top" },
+  formTarget: { minWidth: 48, minHeight: 48, paddingHorizontal: 8 },
   choice: { minHeight: 44, maxWidth: "100%", justifyContent: "center", paddingHorizontal: 10, paddingVertical: 6, borderRadius: 10, borderWidth: 1, borderColor: "#E7E2F3", backgroundColor: "#FBFAFE" },
   segment: { flexGrow: 1, borderColor: "transparent", backgroundColor: "transparent" },
   selected: { backgroundColor: "#EFEDFF", borderColor: purple },
