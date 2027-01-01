@@ -15,6 +15,86 @@ class SharedAlarmRegression {
       .put("sharedRecurrence",new JSONObject().put("version",1).put("active",true).put("baseItemId", "notiva-account[A]::notiva-shared[one]::"+id)
         .put("organizationId","one").put("sharedItemId",id).put("timeZone","UTC").put("anchorAt",at).put("effectiveFrom",at).put("notBefore",at).put("scheduleRevision",1));
   }
+  static void snoozeChecks() {
+    var snooze = AlarmSnooze.INSTANCE;
+    Context c = new Context();
+    check(snooze.minutes(c) == 5, "default");
+    for (int value : new int[]{5,10,15,20,0,11,-1}) {
+      snooze.setMinutes(c, value);
+      Context restart = new Context(); restart.prefs.putAll(c.prefs);
+      check(snooze.minutes(restart) == (Set.of(5,10,15,20).contains(value) ? value : 5), "saved duration");
+    }
+    snooze.setMinutes(c, 10.5);
+    check(snooze.minutes(c)==5,"fractional setting rejected");
+    String user = "notiva-account[A]::";
+    snooze.retainAccount(c,user);
+    JSONObject item = new JSONObject().put("id","native-alarm:"+user+"task").put("itemId",user+"task")
+      .put("startAt",now).put("nextAt",now).put("repeat","none").put("title","Task");
+    String id = item.getString("id");
+    for (boolean denied : new boolean[]{true,false}) {
+      c.manager.allowed=!denied; c.manager.fail=!denied;
+      try { snooze.defer(c,List.of(item),now); throw new AssertionError("failed schedule not surfaced"); }
+      catch (IllegalStateException | SecurityException expected) {}
+      check(snooze.forSource(c,id).isEmpty() && c.manager.scheduled.isEmpty(),"rollback failed snooze");
+    }
+    c.manager.fail=false;
+    long press=now+45000, trigger=press+300000;
+    snooze.defer(c,List.of(item,item),press);
+    snooze.setMinutes(c,20);
+    snooze.defer(c,List.of(item),press+500);
+    check(c.manager.scheduled.size()==1 && c.manager.scheduled.containsValue(trigger),"dedup and press-relative time");
+    Context restart=new Context(); restart.prefs.putAll(c.prefs);
+    store.restore(restart); store.restore(restart); store.repairFuture(restart);
+    check(restart.manager.scheduled.size()==1 && restart.manager.scheduled.containsValue(trigger),"restore preserves trigger");
+    snooze.fire(restart,id,trigger-1); check(restart.deliveries==0,"no early delivery");
+    snooze.fire(restart,id,trigger); snooze.fire(restart,id,trigger);
+    check(restart.deliveries==1 && restart.manager.scheduled.isEmpty(),"no automatic repeat");
+    JSONObject fired=new JSONObject(restart.delivered.getStringExtra("alarm"));
+    check(fired.getLong("startAt")==now && fired.getLong("nextAt")==now && fired.getString("id").equals(id),"same occurrence");
+    snooze.defer(restart,List.of(fired),trigger);
+    check(restart.manager.scheduled.containsValue(trigger+1200000),"repeat manual snooze uses new setting");
+    store.cancel(restart,id); store.restore(restart);
+    check(restart.manager.scheduled.isEmpty(),"completion/deletion removes snooze");
+    snooze.defer(restart,List.of(fired),trigger);
+    store.schedule(restart,new JSONObject(item.toString()).put("startAt",now+3600000),now,true);
+    check(restart.manager.scheduled.size()==1 && snooze.forSource(restart,id).isEmpty(),"one-shot reschedule");
+    store.cancel(restart,id);
+    snooze.defer(restart,List.of(fired),trigger); snooze.retainAccount(restart,user);
+    check(restart.manager.scheduled.size()==1,"same account retains");
+    snooze.retainAccount(restart,"notiva-account[B]::");
+    check(restart.manager.scheduled.isEmpty(),"switch cleans up");
+    snooze.retainAccount(restart,user); snooze.defer(restart,List.of(fired),trigger); snooze.retainAccount(restart,null);
+    check(restart.manager.scheduled.isEmpty(),"logout cleans up");
+
+    for (boolean shared : new boolean[]{true,false}) {
+      for (String repeat : new String[]{"daily","weekly","weekdays","monthly","yearly"}) {
+        Context ctx=new Context();
+        JSONObject d=data("series",repeat,now);
+        if (!shared) {
+          d.remove("sharedRecurrence");
+          d.put("seriesId",user+"root").put("anchorItemId",user+"root").put("firstAt",now);
+        }
+        String source=d.getString("id");
+        store.schedule(ctx,d,now-600000,true); store.fire(ctx,source);
+        JSONObject occurrence=new JSONObject(ctx.delivered.getStringExtra("alarm"));
+        String key=occurrence.getString("id");
+        long next=store.get(ctx,source).getLong("nextAt");
+        var pair=new HashMap<>(ctx.manager.scheduled);
+        snooze.defer(ctx,List.of(occurrence),next-300000);
+        check(ctx.manager.scheduled.size()==pair.size()+1,"one deferral only");
+        snooze.fire(ctx,key,next);
+        JSONObject again=new JSONObject(ctx.delivered.getStringExtra("alarm"));
+        check(ctx.manager.scheduled.equals(pair) && store.get(ctx,source).getLong("nextAt")==next,"overlap keeps main and pre");
+        check(again.getString("id").equals(key) && again.optString("occurrenceKey").equals(occurrence.optString("occurrenceKey")),"identity");
+        snooze.defer(ctx,List.of(again),next); snooze.cancel(ctx,key);
+        check(ctx.manager.scheduled.equals(pair),"Done cleanup keeps next pair");
+        snooze.defer(ctx,List.of(again),next); store.cancel(ctx,source); store.restore(ctx);
+        check(ctx.manager.scheduled.isEmpty(),"source cancellation");
+      }
+    }
+    System.out.println("PASS Kotlin snooze settings, failures, duplicate/manual, restore, isolation, schedule edits, personal/shared overlap and cleanup");
+  }
+
   public static void main(String[] args) throws Exception {
     JSONArray fixtures = new JSONArray(Files.readString(Path.of(args[0])));
     for (String host : new String[]{"UTC","Asia/Tokyo","America/Los_Angeles"}) {
@@ -30,6 +110,7 @@ class SharedAlarmRegression {
     TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
     var clock=AlarmStore.class.getDeclaredField("now");clock.setAccessible(true);Object old=clock.get(null);clock.set(null,(kotlin.jvm.functions.Function0<Long>)()->now);
     try {
+      snoozeChecks();
       for(String repeat:new String[]{"daily","weekly","weekdays","monthly","yearly"}) {
         Context c=new Context();JSONObject d=data(repeat,repeat,now);String id=d.getString("id");
         store.schedule(c,d,now-600000,true);PendingIntent stale=store.pending(c,id);
@@ -41,7 +122,7 @@ class SharedAlarmRegression {
         check(!stale.equals(store.pending(c,id)),"occurrence-specific PendingIntent");
         int calls=c.deliveries;new AlarmReceiver().onReceive(c,stale.intent);store.fire(c,id);
         check(c.deliveries==calls && c.manager.scheduled.size()==2,"duplicate receiver/fire is idempotent");
-        // Done/Dismiss only change the already-fired service snapshot. Neither consumes the persisted next schedule.
+        // Done/Snooze only change the already-fired service snapshot. Neither consumes the persisted next schedule.
         JSONObject fired=new JSONObject(c.delivered.getStringExtra("alarm"));
         check(!fired.getString("id").equals(id) && fired.getString("sourceId").equals(id),"ringing occurrence separated from series control");
         c.manager.scheduled.clear();Context restarted=new Context();restarted.manager=c.manager;restarted.prefs.putAll(c.prefs);store.restore(restarted);check(restarted.manager.scheduled.size()==2,"reboot/process restore pair from persisted JSON");

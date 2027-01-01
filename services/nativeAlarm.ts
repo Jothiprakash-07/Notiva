@@ -4,6 +4,10 @@ import { normalizeAlarmSound, type AlarmSound } from './alarmSounds';
 import { getItemAccount } from './itemAccount';
 
 type AlarmBridge = {
+  getSnoozeMinutes?(): Promise<number>;
+  setSnoozeMinutes?(minutes: number): Promise<number>;
+  retainSnoozes?(marker: string | null): Promise<void>;
+  reconcileSharedSnooze?(id: string, scope: string): Promise<boolean>;
   setAlarmSound(sound: AlarmSound): Promise<void>;
   schedule(json: string): Promise<string>;
   cancel(id: string): Promise<void>;

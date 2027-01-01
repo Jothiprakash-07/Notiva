@@ -66,9 +66,16 @@ export function clearOtherSharedAlarms(account: string) {
 export function reconcileSharedAlarms(account: string, org: string, entries: SharedEntry[], active: () => boolean = () => true) {
   return serialize(async () => {
     const rows = await readSharedStorage<AlarmRecord[]>(registryKey, []);
-    const desired = new Map(entries.map(entry => deriveSharedOccurrence(entry, entry.pendingOccurrenceActions)).filter(entry => entry.item.organizationId === org && entry.recipient?.userId === account &&
-      entry.recipient.accessStatus === "active" && entry.item.status === "active" && entry.alarm?.eligible && Date.parse(entry.alarm.startAt ?? entry.item.schedule.startAt) > Date.now()).map(entry => [entry.item.id, entry]));
+    const eligible = entries.map(entry => deriveSharedOccurrence(entry, entry.pendingOccurrenceActions)).filter(entry => entry.item.organizationId === org && entry.recipient?.userId === account &&
+      entry.recipient.accessStatus === "active" && entry.item.status === "active" && entry.alarm?.eligible);
+    const desired = new Map(eligible.filter(entry => Date.parse(entry.alarm?.startAt ?? entry.item.schedule.startAt) > Date.now()).map(entry => [entry.item.id, entry]));
     for (const row of [...rows]) if (row.account === account && row.org === org && !desired.has(row.item)) {
+      // A one-shot can still be ringing or snoozed after its original due time.
+      const past = eligible.find(entry => entry.item.id === row.item && !isSharedRecurring(entry));
+      const previous = past && row.fingerprint ? JSON.parse(row.fingerprint) : undefined;
+      if (Platform.OS === "android" && past && previous && previous.key === past.alarm?.key &&
+          previous.schedule?.startAt === past.item.schedule.startAt &&
+          await nativeAlarm().reconcileSharedSnooze?.(nativeId(row), '{"resolved":[]}')) continue;
       await remove(row); rows.splice(rows.indexOf(row), 1); await writeSharedStorage(registryKey, rows);
     }
     for (const [id, entry] of desired) {
@@ -76,6 +83,18 @@ export function reconcileSharedAlarms(account: string, org: string, entries: Sha
       const nativeRecurring = Platform.OS === "android" && isSharedRecurring(entry);
       const fingerprint = JSON.stringify({ key: entry.alarm?.key, nativeRecurring, recurrence: entry.item.recurrence, type: entry.item.type, title: entry.item.title, description: entry.item.description, schedule: entry.item.schedule });
       let row = rows.find(row => row.account === account && row.org === org && row.item === id);
+      if (nativeRecurring && row?.nativeRecurring && row.fingerprint && row.fingerprint !== fingerprint && row.ids.length) {
+        const previous = JSON.parse(row.fingerprint);
+        const resolved = [...(entry.recipient?.occurrenceHistory ?? []), ...(entry.item.occurrenceHistory ?? []),
+          ...(entry.pendingOccurrenceActions ?? []).filter(action => action.state === "pending" && action.itemId === id)]
+          .map(action => action.occurrenceKey);
+        if (entry.occurrence && ["completed", "acknowledged"].includes(entry.occurrence.status)) resolved.push(entry.occurrence.key);
+        const unchanged = JSON.stringify({ ...previous, key: entry.alarm?.key }) === fingerprint &&
+          row.occurrenceKey?.split("|")[0] === entry.alarm?.occurrenceKey?.split("|")[0];
+        if (unchanged && await nativeAlarm().reconcileSharedSnooze?.(nativeId(row), JSON.stringify({
+          resolved, nextAt: Date.parse(entry.alarm!.startAt!),
+        }))) continue;
+      }
       if (row?.fingerprint === fingerprint && row.ids.length) {
         const exists = Platform.OS === "android" ? await nativeAlarm().hasSchedule?.(nativeId(row)) !== false : Platform.OS === "web" ||
           (await Notifications.getAllScheduledNotificationsAsync()).some(request => request.identifier === row!.ids.at(-1));

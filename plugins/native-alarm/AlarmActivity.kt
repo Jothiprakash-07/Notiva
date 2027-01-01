@@ -104,6 +104,7 @@ class AlarmActivity : Activity() {
     val id = data.getString("id")
     val members = AlarmService.instance?.group() ?: listOf(data)
     val grouped = members.size > 1
+    val token = AlarmService.instance?.token() ?: return
 
     fun dp(value: Int) = (value * resources.displayMetrics.density + 0.5f).toInt()
     val purple = Color.rgb(77, 63, 230)
@@ -258,16 +259,16 @@ class AlarmActivity : Activity() {
         }, LinearLayout.LayoutParams(0, -2, 1f))
         actions.addView(android.view.View(this), LinearLayout.LayoutParams(dp(12), 1))
       }
-      actions.addView(action("Dismiss", purple).apply {
-        contentDescription = if (grouped) "Dismiss: ${member.getString("title")}" else "Dismiss"
-        setOnClickListener { dismiss(memberId) }
+      actions.addView(action("Snooze", purple).apply {
+        contentDescription = if (grouped) "Snooze: ${member.getString("title")}" else "Snooze"
+        setOnClickListener { AlarmService.instance?.snooze(token, memberId) }
       }, LinearLayout.LayoutParams(0, -2, 1f))
       row.addView(actions)
       itemList.addView(row, LinearLayout.LayoutParams(-1, -2).apply { topMargin = if (grouped) dp(12) else 0 })
     }
-    if (grouped) body.addView(action("Dismiss All", purple).apply {
-      contentDescription = "Dismiss All"
-      setOnClickListener { AlarmService.instance?.dismissGroup() }
+    if (grouped) body.addView(action("Snooze All", purple).apply {
+      contentDescription = "Snooze All"
+      setOnClickListener { AlarmService.instance?.snooze(token, null) }
     }, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(16) })
 
     window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.BLACK))
@@ -285,10 +286,6 @@ class AlarmActivity : Activity() {
       entered = true; card.alpha = 0f; card.scaleX = 0.97f; card.scaleY = 0.97f
       card.animate().alpha(1f).scaleX(1f).scaleY(1f).setDuration(180).start()
     }
-  }
-
-  private fun dismiss(id: String) {
-    AlarmService.instance?.remove(id)
   }
 
   private fun done(id: String) {
@@ -364,7 +361,7 @@ class AlarmActivity : Activity() {
    * Back button / activity close:
    * the foreground alarm notification
    * remains available unless alarm is
-   * explicitly Done or Dismissed.
+   * explicitly Done or Snoozed.
    */
   override fun onDestroy() {
     if (

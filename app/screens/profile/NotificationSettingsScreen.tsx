@@ -1,3 +1,4 @@
+import { FormChip, chipRow } from "../../../components/FormChip";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, AppState, Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { useFocusEffect } from "expo-router";
@@ -7,8 +8,12 @@ import { ALARM_SOUNDS, type AlarmSound } from "../../../services/alarmSounds";
 import { nativeAlarm } from "../../../services/nativeAlarm";
 import { DEFAULT_NOTIFICATION_SETTINGS, getNotificationSettings, openNotificationSettings, saveNotificationSettings, scheduleTestNotification, type NotificationSettings } from "../../../services/notificationService";
 
+const snoozeChoices = [5, 10, 15, 20];
+
 export default function NotificationSettingsScreen() {
   const [settings, setSettings] = useState(DEFAULT_NOTIFICATION_SETTINGS);
+  const [snooze, setSnooze] = useState(5);
+  const [snoozeReady, setSnoozeReady] = useState(false);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -61,6 +66,31 @@ export default function NotificationSettingsScreen() {
     } catch (error) { setError(error instanceof Error ? error.message : "Test failed."); }
     finally { lock.current = false; setBusy(false); }
   };
+  useEffect(() => {
+    if (Platform.OS !== "android") return;
+    let active = true;
+    void Promise.resolve().then(() => nativeAlarm().getSnoozeMinutes?.()).then(value => {
+      if (!active) return;
+      if (value === undefined) throw new Error("Install the updated Android build to configure snooze.");
+      setSnooze(snoozeChoices.includes(value) ? value : 5);
+      setSnoozeReady(true);
+    }).catch(reason => { if (active) setError(reason instanceof Error ? reason.message : "Could not load snooze duration."); });
+    return () => { active = false; };
+  }, []);
+
+  const saveSnooze = async (minutes: number) => {
+    if (lock.current || minutes === snooze) return;
+    lock.current = true;
+    setBusy(true); setError(""); setMessage("");
+    try {
+      const saved = await nativeAlarm().setSnoozeMinutes?.(minutes);
+      if (saved !== minutes) throw new Error("Could not save snooze duration.");
+      setSnooze(saved);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "Could not save snooze duration.");
+    } finally { lock.current = false; setBusy(false); }
+  };
+
   const selectSound = (sound: AlarmSound) => {
     stopPreview();
     void save({ ...settings, alarmSound: sound });
@@ -85,6 +115,14 @@ export default function NotificationSettingsScreen() {
         <Text style={ui.subtitle}>Previews stop after 5 seconds. Your selected sound applies automatically to future alarms, including reminders already scheduled.</Text>
       </Section>}
       <Section title="Reminders"><SettingSwitch title="Pre-alert Notifications" description="Allow advance notifications for newly scheduled items. Exact-time alarms remain enabled." value={settings.preAlerts} onChange={value => void save({ ...settings, preAlerts: value })} disabled={busy} /><Text style={ui.subtitle}>Applies when Alert Before is greater than zero, including birthdays. Existing schedules are unchanged; edit and save an item to apply this setting.</Text></Section>
+      {Platform.OS === "android" && <Section title="Snooze Duration">
+        <View style={chipRow}>
+          {snoozeChoices.map(minutes => <FormChip key={minutes} label={minutes + " min"}
+            accessibilityRole="radio" accessibilityState={{ checked: minutes === snooze, disabled: busy || !snoozeReady }}
+            selected={minutes === snooze} disabled={busy || !snoozeReady} onPress={() => void saveSnooze(minutes)} />)}
+        </View>
+        <Text style={ui.subtitle}>Choose when a snoozed alarm rings again.</Text>
+      </Section>}
       <Section title="Alarm Behavior">
         {Platform.OS === "android" && <SettingSwitch title="Vibration" description="Vibrate for newly scheduled native reminder alarms." value={settings.vibration} onChange={value => void save({ ...settings, vibration: value })} disabled={busy} />}
         {Platform.OS !== "web" && <MenuRow softAccent icon="volume-high-outline" title="Open Phone Sound Settings" description="Manage pre-alert notification sound and phone permissions." onPress={() => { stopPreview(); void openNotificationSettings(); }} />}

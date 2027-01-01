@@ -70,9 +70,31 @@ class AlarmService : Service() {
     AlarmStore.groupSlot(it) == AlarmStore.groupSlot(first)
   } } ?: emptyList()
   private var ringingSlot: String? = null
+  // A stale action from a previous card must never snooze the next group.
+  private var actionToken = ""
+  fun token() = actionToken
+
+  fun snooze(token: String, id: String?) {
+    val pressedAt = System.currentTimeMillis()
+    if (token != actionToken) return
+    val members = group().filter { id == null || it.getString("id") == id }
+    if (members.isEmpty()) return
+    try {
+      AlarmSnooze.defer(this, members, pressedAt)
+    } catch (e: Exception) {
+      android.util.Log.e("NotivaAlarm", "Could not snooze alarm", e)
+      val message = if (!AlarmStore.allowed(this)) "Allow Alarms & reminders access to snooze."
+        else "Could not snooze. Please try again."
+      android.widget.Toast.makeText(this, message, android.widget.Toast.LENGTH_LONG).show()
+      return
+    }
+    members.forEach { remove(it.getString("id")) }
+  }
+
+  fun snapshots() = alarms.values.toList()
   fun dismissGroup() { group().map { it.getString("id") }.forEach { remove(it) } }
   fun removeSource(id: String) {
-    alarms.values.filter { it.optString("sourceId", it.optString("id")) == id }.map { it.getString("id") }.forEach { remove(it) }
+    alarms.values.filter { it.optString("sourceId", it.optString("id")) == id || it.optString("id") == id || it.optString("snoozeSource") == id }.map { it.getString("id") }.forEach { remove(it) }
   }
 
   override fun onCreate() {
@@ -160,7 +182,7 @@ class AlarmService : Service() {
      *
      * Once the native alarm starts, stale pre-alert cards are removed.
      */
-    val ids = data.optJSONArray("preAlertIds")
+    val ids = if (data.has("snoozeAt")) null else data.optJSONArray("preAlertIds")
 
     val notificationManager =
       getSystemService(NotificationManager::class.java)
@@ -236,29 +258,13 @@ class AlarmService : Service() {
       "show"
     )
 
-    /**
-     * Dismiss stops ringing,
-     * but must NOT mark reminder as completed.
-     */
-    val dismiss = PendingIntent.getBroadcast(
-      this,
-      0,
-      Intent(
-        this,
-        AlarmReceiver::class.java
-      )
-        .setAction(if (members.size > 1) "dismiss-group" else "dismiss")
-        .setData(
-          Uri.parse(
-            "notiva-dismiss:${Uri.encode(data.getString("id"))}"
-          )
-        )
-        .putExtra(
-          "id",
-          data.getString("id")
-        ),
-      PendingIntent.FLAG_UPDATE_CURRENT or
-        PendingIntent.FLAG_IMMUTABLE
+    actionToken = java.util.UUID.randomUUID().toString()
+    val snooze = PendingIntent.getBroadcast(
+      this, 0,
+      Intent(this, AlarmReceiver::class.java).setAction("snooze")
+        .setData(Uri.parse("notiva-snooze:$actionToken"))
+        .putExtra("token", actionToken),
+      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
 
     /**
@@ -319,8 +325,8 @@ class AlarmService : Service() {
       .addAction(
         Notification.Action.Builder(
           null,
-          if (members.size > 1) "Dismiss All" else "Dismiss",
-          dismiss
+          if (members.size > 1) "Snooze All" else "Snooze",
+          snooze
         ).build()
       )
 
@@ -515,6 +521,8 @@ class AlarmService : Service() {
         .commit()
     )
 
+    try { AlarmSnooze.cancel(this, id) }
+    catch (e: Exception) { android.util.Log.e("NotivaAlarm", "Could not clear snooze", e) }
     remove(id)
   }
 
@@ -535,6 +543,7 @@ class AlarmService : Service() {
       return
     }
 
+    silenced.remove(id)
     if (alarms.isEmpty()) {
 
       releaseRinging()
@@ -560,7 +569,7 @@ class AlarmService : Service() {
     }
   }
 
-  /** Silence leaves the alarm and its Done/Dismiss actions unresolved. */
+  /** Silence leaves the alarm and its Done/Snooze actions unresolved. */
   fun silenceCurrentAlarm() {
     group().forEach { silenced.add(it.getString("id")) }
     audio.stop()

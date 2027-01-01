@@ -1617,7 +1617,7 @@ export async function scheduleTestNotification(): Promise<
     const now = new Date().toISOString();
     const item: ReminderItem = {
       id: `alarm-test-${Date.now()}`, type: "reminder", title: "Native alarm test",
-      description: "Done opens the completion note. Dismiss leaves this reminder missed.",
+      description: "Done opens the completion note. Snooze rings again after your selected duration.",
       category: "Personal", repeat: "none", startAt: new Date(Date.now() + 45_000).toISOString(),
       alertBefore: { label: "At time", minutes: 0 }, notificationIds: [], createdAt: now, updatedAt: now,
     };

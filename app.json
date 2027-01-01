@@ -5,7 +5,7 @@
     "slug": "Reminder54",
     "version": "1.0.0",
     "orientation": "portrait",
-    "icon": "./assets/images/notiva-logo.png",
+    "icon": "./assets/images/notiva-icon.png",
     "scheme": "reminder54",
     "userInterfaceStyle": "automatic",
 
@@ -16,9 +16,8 @@
     "android": {
       "adaptiveIcon": {
         "backgroundColor": "#4D3FE6",
-        "foregroundImage": "./assets/images/notiva-logo.png",
-        "backgroundImage": "./assets/images/notiva-logo.png",
-        "monochromeImage": "./assets/images/notiva-logo.png"
+        "foregroundImage": "./assets/images/notiva-adaptive-foreground.png",
+        "monochromeImage": "./assets/images/notiva-monochrome.png"
       },
       "predictiveBackGestureEnabled": false,
       "package": "com.anonymous.Reminder54",

@@ -2,16 +2,21 @@
 // Executes compiled production Kotlin against deterministic JVM Android test doubles.
 const fs = require('node:fs'), path = require('node:path'), os = require('node:os'), { spawnSync } = require('node:child_process');
 const calendar = require('../shared/recurrence.cjs');
-const root = path.resolve(__dirname, '..'), out = path.join(root, '.shared-native-test');
+const root = path.resolve(__dirname, '..'), out = path.join(root, '.expo', 'shared-native-test');
 const assert = require('node:assert/strict');
 const service = fs.readFileSync(path.join(root, 'plugins/native-alarm/AlarmService.kt'), 'utf8');
 const done = service.slice(service.indexOf('  fun done('), service.indexOf('  fun remove('));
 assert.ok(done.includes('"done:$token"') && done.includes('remove(id)'));
 assert.ok(!done.includes('AlarmStore.cancel') && !done.includes('AlarmStore.schedule'));
 const activity = fs.readFileSync(path.join(root, 'plugins/native-alarm/AlarmActivity.kt'), 'utf8');
-assert.ok(activity.includes('AlarmService.instance?.remove(id)'));
+assert.ok(activity.includes('AlarmService.instance?.snooze(token, memberId)'));
+assert.ok(service.includes('AlarmSnooze.defer(this, members, pressedAt)'));
+assert.ok(service.includes('members.forEach { remove(it.getString("id")) }'));
+assert.ok(service.includes('audio.stop()') && service.includes('vibrator?.cancel()'));
+assert.ok(done.includes('AlarmSnooze.cancel(this, id)'));
+assert.ok(!service.includes('"Dismiss"') && !activity.includes('"Dismiss"'));
 assert.ok(service.includes('if (intent.action == Intent.ACTION_SCREEN_OFF) silenceCurrentAlarm()'));
-console.log('PASS Done persists intent, Dismiss removes ringing only, and screen-off silence do not consume next schedule (native source contracts)');
+console.log('PASS Done persists intent, Snooze uses native deferral and ringing cleanup, and screen-off silence do not consume next schedule (native source contracts)');
 fs.mkdirSync(out, { recursive: true });
 const fixtures = [];
 for (const zone of ['UTC', 'Asia/Kolkata', 'America/New_York', 'Europe/Berlin', 'Australia/Lord_Howe']) {
@@ -69,7 +74,7 @@ const sources = {
  public void cancel(){}public boolean equals(Object o){return o instanceof PendingIntent p&&key.equals(p.key);}public int hashCode(){return key.hashCode();}}`,
  'android/app/AlarmManager.java': `package android.app; import java.util.*;public class AlarmManager {
  public final Map<PendingIntent,Long> scheduled=new HashMap<>();public static class AlarmClockInfo {final long time;public AlarmClockInfo(long t,PendingIntent p){time=t;}}
- public boolean canScheduleExactAlarms(){return true;}public void setAlarmClock(AlarmClockInfo i,PendingIntent p){scheduled.put(p,i.time);}public void cancel(PendingIntent p){scheduled.remove(p);}}`,
+ public boolean allowed=true,fail=false;public boolean canScheduleExactAlarms(){return allowed;}public void setAlarmClock(AlarmClockInfo i,PendingIntent p){if(fail)throw new SecurityException();scheduled.put(p,i.time);}public void cancel(PendingIntent p){scheduled.remove(p);}}`,
  'android/app/NotificationManager.java': `package android.app; public class NotificationManager {public void cancel(String t,int i){}public NotificationChannel getNotificationChannel(String s){return new NotificationChannel();}public void notify(String t,int i,Notification n){}public void createNotificationChannel(NotificationChannel c){}public static final int IMPORTANCE_HIGH=4;}`,
  'android/app/NotificationChannel.java': `package android.app;public class NotificationChannel {public NotificationChannel(){}public NotificationChannel(String i,CharSequence n,int a){}public void setSound(android.net.Uri u,android.media.AudioAttributes a){}public void enableVibration(boolean b){}public void setVibrationPattern(long[] p){}public void setShowBadge(boolean b){}}`,
  'android/app/Notification.java': `package android.app;public class Notification {public static final int PRIORITY_HIGH=1,DEFAULT_SOUND=1,DEFAULT_VIBRATE=2; public static class Builder {
@@ -77,16 +82,17 @@ const sources = {
  'android/media/AudioAttributes.java': `package android.media;public class AudioAttributes {public static final int USAGE_NOTIFICATION=5,CONTENT_TYPE_SONIFICATION=4;public static class Builder {public Builder setUsage(int i){return this;}public Builder setContentType(int i){return this;}public AudioAttributes build(){return new AudioAttributes();}}}`,
  'android/media/RingtoneManager.java': `package android.media;public class RingtoneManager {public static final int TYPE_NOTIFICATION=2;public static android.net.Uri getDefaultUri(int i){return android.net.Uri.parse("sound:test");}}`,
  'android/os/Build.java': `package android.os;public class Build {public static class VERSION {public static final int SDK_INT=36;}}`,
+ 'android/widget/Toast.java': 'package android.widget; public class Toast {public static final int LENGTH_LONG=1;public static Toast makeText(android.content.Context c,CharSequence m,int duration){return new Toast();}public void show(){}}',
  'android/util/Log.java': `package android.util;public class Log {public static int e(String t,String m,Throwable e){throw new RuntimeException(m,e);}}`,
  'android/text/format/DateFormat.java': `package android.text.format;public class DateFormat {public static java.text.DateFormat getTimeFormat(android.content.Context c){return new java.text.SimpleDateFormat("HH:mm");}}`,
- 'com/notiva/alarm/AlarmService.java': `package com.notiva.alarm;public class AlarmService {public static final Companion Companion=new Companion(); public static class Companion {public AlarmService getInstance(){return null;}} public void dismissGroup(){}public void remove(String s){}public void removeSource(String s){}}`,
+ 'com/notiva/alarm/AlarmService.java': `package com.notiva.alarm;public class AlarmService {public static final Companion Companion=new Companion(); public static class Companion {public AlarmService getInstance(){return null;}} public void snooze(String token,String id){}public void dismissGroup(){}public void remove(String s){}public void removeSource(String s){}}`,
 };
 for (const [name, source] of Object.entries(sources)) { const file = path.join(out, name); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, source); }
 const gradle = process.env.GRADLE_USER_HOME || path.join(process.env.USERPROFILE || os.homedir(), '.gradle');
 function jar(dir) { for (const name of fs.readdirSync(dir, { withFileTypes: true })) { const full = path.join(dir, name.name); if (name.isFile() && name.name.endsWith('.jar')) return full; if (name.isDirectory()) { const found = jar(full); if (found) return found; } } }
 const json = jar(path.join(gradle, 'caches/modules-2/files-2.1/org.json/json'));
 const kotlin = jar(path.join(gradle, 'caches/modules-2/files-2.1/org.jetbrains.kotlin/kotlin-stdlib/2.1.20'));
-const production = path.join(root, 'android/app/build/tmp/kotlin-classes/debug');
+const production = process.env.NOTIVA_KOTLIN_CLASSES || path.join(root, 'android/app/build/tmp/kotlin-classes/debug');
 const javaHome = process.env.JAVA_HOME;
 function execute(binary, args) { const result = spawnSync(javaHome ? path.join(javaHome, 'bin', binary + (process.platform === 'win32' ? '.exe' : '')) : binary, args, { stdio: 'inherit' }); if (result.error) throw result.error; if (result.status) process.exit(result.status); }
 const cp = [out, production, json, kotlin].join(path.delimiter);

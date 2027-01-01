@@ -22,7 +22,7 @@ const sdk = [configured, process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT,
   .find(dir => dir && fs.existsSync(path.join(dir, 'platforms/android-36/android.jar')));
 if (!sdk) throw new Error('Install Android SDK Platform 36 and set ANDROID_HOME or sdk.dir in android/local.properties.');
 const cache = path.join(gradle, 'caches/modules-2/files-2.1');
-const classpath = [path.join(root, 'android/app/build/tmp/kotlin-classes/debug'),
+const classpath = [process.env.NOTIVA_KOTLIN_CLASSES || path.join(root, 'android/app/build/tmp/kotlin-classes/debug'),
   jar(path.join(cache, 'org.json/json')), jar(path.join(cache, 'org.jetbrains.kotlin/kotlin-stdlib/2.1.20')),
   path.join(sdk, 'platforms/android-36/android.jar')].join(path.delimiter);
 const result = spawnSync('java', ['--class-path', classpath, path.join(__dirname, process.argv[2] || 'DailyAlarmRegression.java')], { stdio: 'inherit' });

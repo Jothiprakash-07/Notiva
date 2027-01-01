@@ -14,7 +14,7 @@ import java.util.Locale
 /** Durable schedules; no JavaScript runtime is needed to fire or re-arm an alarm. */
 object AlarmStore {
   private var now: () -> Long = { System.currentTimeMillis() }
-  private fun soundPrefs(c: Context) = c.getSharedPreferences("notiva_alarm_preferences", Context.MODE_PRIVATE)
+  internal fun soundPrefs(c: Context) = c.getSharedPreferences("notiva_alarm_preferences", Context.MODE_PRIVATE)
   fun setAlarmSound(c: Context, sound: String) {
     check(soundPrefs(c).edit().putString("alarm_sound", AlarmAudio.normalize(sound)).commit()) {
       "Could not save alarm sound"
@@ -187,11 +187,13 @@ object AlarmStore {
       PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     check(prefs(c).edit().putString("schedule:$id", data.toString()).commit()) { "Could not save alarm" }
     manager(c).setAlarmClock(AlarmManager.AlarmClockInfo(time, show), pending(c, id))
+    AlarmSnooze.reconcileSchedule(c, previous, data)
     if (rearmPre) armPre(c, data)
     return id
   }
 
   @Synchronized fun cancel(c: Context, id: String) {
+    AlarmSnooze.cancel(c, id)
     clearPreCard(c, id)
     manager(c).cancel(pending(c, id))
     manager(c).cancel(prePending(c, id))
@@ -212,10 +214,14 @@ object AlarmStore {
       manager(c).cancel(pending(c, source))
       clearPreCard(c, source)
       if (!member.has("sharedRecurrence")) prefs(c).edit().remove("schedule:$source").commit()
-      val result = occurrence(member, memberDue)
+      val result = occurrence(member, memberDue).put("snoozeSource", source)
       if (member.optString("repeat") != "none") schedule(c, member, maxOf(memberDue, now()), member.has("sharedRecurrence"))
       result
     }
+    startRinging(c, fired)
+  }
+
+  fun startRinging(c: Context, fired: List<JSONObject>) {
     val service = Intent(c, AlarmService::class.java).putExtra("alarm", fired.first().toString())
       .putExtra("alarms", JSONArray(fired).toString())
     if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(service) else c.startService(service)
@@ -287,6 +293,7 @@ object AlarmStore {
       if (next(data, now()) != null) schedule(c, data)
       else prefs(c).edit().remove("schedule:${data.getString("id")}").commit()
     }
+    AlarmSnooze.restore(c)
   }
 
   @Synchronized fun repairFuture(c: Context) {
@@ -297,17 +304,30 @@ object AlarmStore {
       // Do not consume an overdue main alarm racing its receiver on foreground.
       if (data.optLong("nextAt") > now) schedule(c, data)
     }
+    AlarmSnooze.restore(c)
   }
 }
 
 class AlarmReceiver : BroadcastReceiver() {
   override fun onReceive(context: Context, intent: Intent) {
+    if (intent.action == "snooze") {
+      intent.getStringExtra("token")?.let { AlarmService.instance?.snooze(it, null) }
+      return
+    }
     if (intent.action == "dismiss-group") { AlarmService.instance?.dismissGroup(); return }
     if (intent.action == "dismiss") {
       intent.getStringExtra("id")?.let { AlarmService.instance?.remove(it) }
       return
     }
     val id = intent.data?.schemeSpecificPart ?: return
+    if (intent.action == "snooze-fire") {
+      try { AlarmSnooze.fire(context, id, System.currentTimeMillis()) }
+      catch (e: Exception) {
+        android.util.Log.e("NotivaAlarm", "Snooze delivery failed", e)
+        android.widget.Toast.makeText(context, "Could not ring snoozed alarm. Open Notiva to retry.", android.widget.Toast.LENGTH_LONG).show()
+      }
+      return
+    }
     val stored = AlarmStore.get(context, id)
     if (stored?.has("sharedRecurrence") == true) {
       val due = if (intent.action == "pre") stored.optLong("preDue") else stored.optLong("nextAt")

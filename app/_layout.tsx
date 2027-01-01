@@ -1,3 +1,4 @@
+import { nativeAlarm } from "../services/nativeAlarm";
 import { getNotificationSettings } from "../services/notificationService";
 import "react-native-reanimated";
 import NativeAlarmCompletion from "../components/common/NativeAlarmCompletion";
@@ -46,6 +47,12 @@ function RootNavigation() {
   const { session, isLoading } = useAuth();
   const itemUserId = session?.user.id;
   const itemToken = session?.token;
+  useEffect(() => {
+    if (isLoading || Platform.OS !== "android") return;
+    const marker = itemUserId ? "notiva-account[" + encodeURIComponent(itemUserId) + "]::" : null;
+    void Promise.resolve().then(() => nativeAlarm().retainSnoozes?.(marker))
+      .catch(error => console.warn("Could not clean up snoozed alarms", error));
+  }, [isLoading, itemUserId]);
   useEffect(() => {
     if (isLoading || !itemUserId || !itemToken) return;
     return startItemSyncRuntime();

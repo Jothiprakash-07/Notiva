@@ -39,6 +39,41 @@ class AlarmModule(private val context: ReactApplicationContext) : ReactContextBa
     UiThreadUtil.runOnUiThread { result(p) { AlarmPreview.stop(); null } }
   }
   override fun getName() = "NotivaAlarm"
+  @ReactMethod fun getSnoozeMinutes(p: Promise) = result(p) { AlarmSnooze.minutes(context) }
+  @ReactMethod fun setSnoozeMinutes(minutes: Double, p: Promise) = result(p) {
+    AlarmSnooze.setMinutes(context, minutes); AlarmSnooze.minutes(context)
+  }
+  @ReactMethod fun retainSnoozes(marker: String?, p: Promise) {
+    UiThreadUtil.runOnUiThread { result(p) {
+      AlarmSnooze.retainAccount(context, marker)
+      val service = AlarmService.instance
+      service?.snapshots()?.filter { it.has("snoozeAt") && (marker == null || !it.getString("itemId").contains(marker)) }
+        ?.forEach { service.remove(it.getString("id")) }
+      null
+    } }
+  }
+
+  // The JS registry advances to the next key during a refresh. Keep a valid local
+  // deferral only if native auto-rearm already covers that exact next occurrence.
+  @ReactMethod fun reconcileSharedSnooze(id: String, raw: String, p: Promise) {
+    UiThreadUtil.runOnUiThread { result(p) {
+      val scope = JSONObject(raw)
+      val resolved = scope.getJSONArray("resolved")
+      val service = AlarmService.instance
+      val ringing = service?.snapshots().orEmpty().filter { it.optString("snoozeSource") == id }
+      val snapshots = AlarmSnooze.forSource(context, id) + ringing
+      val keep = snapshots.filter { snapshot ->
+        val valid = (0 until resolved.length()).none { resolved.getString(it) == snapshot.optString("occurrenceKey") }
+        if (!valid) {
+          AlarmSnooze.cancel(context, snapshot.getString("id"))
+          service?.remove(snapshot.getString("id"))
+        }
+        valid
+      }
+      keep.isNotEmpty() && (!scope.has("nextAt") ||
+        AlarmStore.get(context, id)?.optLong("nextAt") == scope.getLong("nextAt"))
+    } }
+  }
   @ReactMethod fun setAlarmSound(sound: String, p: Promise) = result(p) {
     AlarmStore.setAlarmSound(context, sound); null
   }
